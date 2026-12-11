@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apex training</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --good: #006c10; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --good: #53c556;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --good: #53c556;
+}
+html, body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px 20px 40px; box-sizing: border-box; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 20px; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0; font-weight: 600; }
+h2 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+h3 { font-size: 12px; margin: 0 0 2px; font-weight: 500; color: var(--text-secondary); }
+.sub { color: var(--text-secondary); margin: 0 0 8px; font-size: 12px; }
+.status { color: var(--text-secondary); font-weight: 400; }
+.status b { font-weight: 600; color: var(--text-primary); }
+.filters { display: flex; gap: 6px; align-items: center; color: var(--text-secondary); margin-left: auto; flex-wrap: wrap; }
+button { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--ring);
+  border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .d { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.c8 { grid-column: span 8; } .c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c12 { grid-column: span 12; }
+@media (max-width: 1100px) { .c8, .c4, .c6 { grid-column: span 12; } }
+.mapsec { margin-top: 22px; }
+.maphead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 8px; }
+.maphead h2 { font-size: 16px; margin: 0; }
+.maphead .sub { margin: 0; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; overflow: visible; }
+.chart + h2 { margin-top: 14px; }
+.axis text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dlbl { fill: var(--text-primary); font-size: 11px; }
+.halo { paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-secondary); font-size: 12px; margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
+.sw.box { height: 10px; width: 10px; border-radius: 3px; }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--text-primary) 0 4px, transparent 4px 7px) !important; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); display: none; z-index: 10;
+  font-variant-numeric: tabular-nums; max-width: 360px; }
+.tip .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tip .row b { margin-left: auto; padding-left: 12px; font-weight: 600; }
+.tip .t { color: var(--text-secondary); margin-bottom: 3px; }
+.tip .n { color: var(--text-secondary); margin-top: 3px; white-space: normal; }
+#log { height: 340px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#log div { border-bottom: 1px solid var(--grid); padding: 2px 0; }
+#log .best { font-weight: 600; }
+#log .c { color: var(--text-secondary); }
+.mark { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 4px; margin-right: 6px; }
+.mark.good { color: var(--good); border: 1px solid var(--good); }
+.mark.warn { background: var(--warning); color: #0b0b0b; }
+.mark.idle { color: var(--text-secondary); border: 1px solid var(--axis); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 500; position: sticky; top: 0; background: var(--surface-1); }
+td.l, th.l { text-align: left; }
+td.w { white-space: normal; text-align: left; color: var(--text-secondary); }
+td.wrap { white-space: normal; text-align: left; }
+.tablewrap { max-height: 420px; overflow: auto; }
+.empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+.minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 20px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Apex training <span id="runName" class="status"></span></h1>
+    <span id="status" class="status">connecting…</span>
+    <div class="filters" role="group" aria-label="Training time shown">
+      Shown:
+      <button data-range="10">Last 10 min</button>
+      <button data-range="60">Last hour</button>
+      <button data-range="0">All</button>
+      <button id="theme" title="Light or dark">Theme</button>
+    </div>
+  </header>
+
+  <section class="tiles" id="tiles"></section>
+  <div id="maps"></div>
+
+  <section class="grid" style="margin-top:22px">
+    <div class="card c6">
+      <h2>The cars</h2>
+      <p class="sub" id="carsSub">One game window each.</p>
+      <div class="tablewrap"><table id="cars"></table></div>
+    </div>
+    <div class="card c6">
+      <h2>Log</h2>
+      <p class="sub">What the cars and the learner have said.</p>
+      <div id="log"></div>
+    </div>
+    <div class="card c12">
+      <h2>Learning</h2>
+      <p class="sub">From the learner, every 30 seconds. Decisions are what the cars send in; updates are batches the network has been trained on.</p>
+      <div class="minis">
+        <div><h3>Decisions a second</h3><div class="chart" id="lDps"></div></div>
+        <div><h3>Updates a second</h3><div class="chart" id="lUps"></div></div>
+        <div><h3>Loss</h3><div class="chart" id="lLoss"></div></div>
+        <div><h3>Its estimate of what is ahead</h3><div class="chart" id="lQ"></div></div>
+      </div>
+    </div>
+    <div class="card c12">
+      <h2>Runs</h2>
+      <p class="sub" id="runsSub">The newest 200 runs in the time shown.</p>
+      <div class="tablewrap"><table id="runs"></table></div>
+    </div>
+  </section>
+  <div id="tip" class="tip" role="tooltip"></div>
+</div>
+
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+// the columns of a run, as the dashboard's server sends them
+const T = 0, CAR = 1, MAP = 2, EPS = 3, PACED = 4, FROM = 5, RACE = 6, PROG = 7, WHY = 8, FIN = 9, WALLS = 10, TOP = 11, DPS = 12;
+const WHY_TEXT = ["finished", "stopped moving", "left the road", "too slow", "ran out of time", "lost its window", "ended"];
+const S = { boot: "", run: "", maps: [], cars: [], learn: {}, ep: [], tr: [], logN: 0, geo: null, geoV: -1, traces: null, traceV: -1,
+  age: null, ok: false, stepS: 0.04, started: null, range: +(localStorage.getItem("apex-range") || 0),
+  dirty: true, lastDraw: 0, built: null, links: {}, carsKey: "" };
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nf = v => Math.round(v).toLocaleString("en-US");
+const meters = v => nf(v) + " m";
+const lap = v => v == null ? "–" : (+v).toFixed(2) + " s";
+const pct = v => Math.round(v * 100) + "%";
+const mins = x => x >= 120 ? (x / 60).toFixed(1) + " h" : (x >= 10 || Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x.toFixed(1)) + " min";
+function dur(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h} h ${m} min` : m ? `${m} min ${s} s` : `${s} s`;
+}
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+function median(a) { const b = a.slice().sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
+function quantile(a, q) { const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; }
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function scale(d0, d1, r0, r1) {
+  const k = d1 === d0 ? 0 : (r1 - r0) / (d1 - d0);
+  return v => r0 + (v - d0) * k;
+}
+function niceTicks(lo, hi, n) {
+  if (!(hi > lo)) hi = lo + 1;
+  const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || raw;
+  const out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+// --- tooltip -------------------------------------------------------------------
+const tip = $("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, y) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+const swatch = (color, dash, box) => `<span class="sw${dash ? " dash" : ""}${box ? " box" : ""}" style="background:${color}"></span>`;
+function legend(container, items) {
+  const d = document.createElement("div");
+  d.className = "legend";
+  d.innerHTML = items.map(i => `<span>${swatch(i.color, i.dash, i.box)}${esc(i.name)}</span>`).join("");
+  container.appendChild(d);
+}
+// A chart under the pointer is left as it is, so its tooltip is not pulled from under the hand.
+const held = box => box.matches(":hover") && box.firstChild && box.firstChild.nodeName !== "DIV";
+function nearest(pts, x) {   // the point of a series (sorted by x) closest to x, among those that have a value
+  let lo = 0, hi = pts.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] < x) lo = m; else hi = m; }
+  let best = null;
+  for (let i = Math.max(0, lo - 2); i <= Math.min(pts.length - 1, hi + 2); i++)
+    if (pts[i][1] != null && (best == null || Math.abs(pts[i][0] - x) < Math.abs(best[0] - x))) best = pts[i];
+  return best;
+}
+// The along-the-road charts and the map of one track point at the same place together.
+function hoverRoad(map, s, from) {
+  const all = S.links[map] || {};
+  for (const id in all) if (all[id] && id !== from) all[id].setX(s);
+}
+function link(map, id, api) { (S.links[map] = S.links[map] || {})[id] = api; }
+
+// --- line and dot chart ---------------------------------------------------------
+// o: series [{name, color, kind: line|step|dots|band, pts: [[x, y|null(, hi)]], dash, tip(p)}], refs [{y, label, fit}],
+//    x0, x1, yMin, yMax, zero, xFmt, yFmt, xLong, yLong, height, left, right, noX, legend, link (a map's name), note(x), empty
+let clipN = 0;
+function chart(box, o) {
+  if (held(box)) { S.dirty = true; return; }
+  box.innerHTML = "";
+  const series = (o.series || []).filter(s => s.pts && s.pts.some(p => p[1] != null));
+  if (!series.length) { box.innerHTML = `<div class="empty">${o.empty || "Nothing yet."}</div>`; if (o.link) link(o.link, box.id, null); return; }
+  const named = series.filter(s => s.name);
+  if (named.length >= 2 || (named.length && o.legend)) legend(box, named.map(s => ({ name: s.name, color: s.color, dash: s.dash, box: s.kind === "dots" || s.kind === "band" })));
+  const refs = (o.refs || []).filter(r => r.y != null);
+  const lines = named.filter(s => s.kind !== "dots" && s.kind !== "band");
+  const direct = named.length >= 2 && lines.length <= 4;
+  const W = Math.max(260, box.clientWidth), H = o.height || 220;
+  const m = { l: o.left || 54, r: o.right != null ? o.right : (direct && lines.length) || refs.length ? 128 : 14, t: 8, b: o.noX ? 6 : 24 };
+  let x0 = o.x0, x1 = o.x1, y0 = Infinity, y1 = -Infinity, ax0 = Infinity, ax1 = -Infinity;
+  for (const s of series) for (const p of s.pts) {
+    if (p[0] < ax0) ax0 = p[0];
+    if (p[0] > ax1) ax1 = p[0];
+    if (p[1] != null) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    if (s.kind === "band" && p[2] != null && p[2] > y1) y1 = p[2];
+  }
+  if (x0 == null) x0 = ax0;
+  if (x1 == null) x1 = ax1;
+  if (!(x1 > x0)) x1 = x0 + 1;
+  for (const r of refs) if (r.fit !== false) { if (r.y < y0) y0 = r.y; if (r.y > y1) y1 = r.y; }
+  if (o.zero) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+  const pad = (y1 - y0) * 0.07 || Math.abs(y1) * 0.05 || 1;
+  y0 = o.yMin != null ? o.yMin : (o.zero && y0 === 0 ? 0 : y0 - pad);
+  y1 = o.yMax != null ? o.yMax : y1 + pad;
+  const X = scale(x0, x1, m.l, W - m.r), Y = scale(y0, y1, H - m.b, m.t);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": o.label || "" }, box);
+  const g = el("g", { class: "axis" }, svg);
+  for (const v of niceTicks(y0, y1, o.yTicks || 4)) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid"), "stroke-width": 1 }, g);
+    el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, g).textContent = (o.yFmt || String)(v);
+  }
+  if (!o.noX) for (const v of niceTicks(x0, x1, Math.max(2, Math.floor((W - m.l - m.r) / 80))))
+    el("text", { x: X(v), y: H - 6, "text-anchor": "middle" }, g).textContent = (o.xFmt || String)(v);
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--axis") }, g);
+  if (o.zero && y0 < 0) el("line", { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: css("--axis"), "stroke-width": 1.5 }, g);
+  const id = "clip" + (++clipN);
+  el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H - m.b + 1 }, el("clipPath", { id }, el("defs", {}, svg)));
+  const plot = el("g", { "clip-path": `url(#${id})` }, svg);
+  const ends = [];
+  for (const r of refs) {
+    if (r.y < y0 || r.y > y1) continue;
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(r.y), y2: Y(r.y), stroke: css("--text-primary"), "stroke-dasharray": "5 4", "stroke-width": 1.5, opacity: 0.6 }, plot);
+    ends.push({ y: Y(r.y), name: r.label, color: css("--text-primary"), dash: true });
+  }
+  for (const s of series) {
+    if (s.kind === "band") {
+      let up = "", down = "";
+      for (const p of s.pts) if (p[1] != null) { up += `${up ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`; down = `L${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}` + down; }
+      el("path", { d: up + down + "Z", fill: s.color, opacity: 0.22 }, plot);
+    } else if (s.kind === "dots") {
+      for (const p of s.pts) if (p[1] != null) el("circle", { cx: X(p[0]).toFixed(1), cy: Y(p[1]).toFixed(1), r: 2.5, fill: s.color, opacity: 0.5 }, plot);
+    } else {
+      let d = "", open = false, last = null;
+      for (const p of s.pts) {
+        if (p[1] == null) { open = false; continue; }
+        const x = X(p[0]).toFixed(1), y = Y(p[1]).toFixed(1);
+        d += !open ? `M${x},${y}` : s.kind === "step" ? `H${x}V${y}` : `L${x},${y}`;
+        open = true; last = p;
+      }
+      const a = { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" };
+      if (s.dash) a["stroke-dasharray"] = "5 4";
+      el("path", a, plot);
+      if (direct && s.name && last) ends.push({ y: Math.min(Math.max(Y(last[1]), m.t), H - m.b), name: s.name, color: s.color, dash: s.dash });
+    }
+  }
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  for (const e of ends) {
+    const a = { x1: W - m.r + 5, x2: W - m.r + 17, y1: e.y, y2: e.y, stroke: e.color, "stroke-width": 2 };
+    if (e.dash) a["stroke-dasharray"] = "4 3";
+    el("line", a, svg);
+    el("text", { x: W - m.r + 21, y: e.y + 4, class: "dlbl" }, svg).textContent = e.name;
+  }
+  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: css("--text-secondary"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const linked = el("line", { y1: m.t, y2: H - m.b, stroke: css("--text-primary"), "stroke-width": 1, "stroke-dasharray": "2 3", visibility: "hidden" }, svg);
+  const dots = el("g", {}, svg);
+  const over = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, svg);
+  over.addEventListener("mousemove", ev => {
+    const px = ev.clientX - svg.getBoundingClientRect().left, xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    dots.innerHTML = "";
+    let rows = "";
+    for (const s of series) {
+      if (!s.name) continue;
+      const p = nearest(s.pts, xv);
+      if (!p || Math.abs(X(p[0]) - px) > (s.kind === "dots" ? 7 : 30)) continue;
+      if (s.kind !== "band") el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }, dots);
+      const v = s.tip ? s.tip(p) : s.kind === "band" ? `${(o.yLong || o.yFmt || String)(p[1])} to ${(o.yLong || o.yFmt || String)(p[2])}` : (o.yLong || o.yFmt || String)(p[1]);
+      rows += `<div class="row">${swatch(s.color, s.dash, s.kind === "dots" || s.kind === "band")}${esc(s.name)}<b>${v}</b></div>`;
+    }
+    if (named.length === 0) { const p = nearest(series[0].pts, xv); if (p) { el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: series[0].color, stroke: css("--surface-1"), "stroke-width": 2 }, dots); rows = `<div class="row"><b style="margin-left:0;padding-left:0">${(o.yLong || o.yFmt || String)(p[1])}</b></div>`; } }
+    for (const r of refs) rows += `<div class="row">${swatch("", true)}${esc(r.label)}<b>${(o.yLong || o.yFmt || String)(r.y)}</b></div>`;
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    showTip(ev, `<div class="t">${(o.xLong || o.xFmt || String)(xv)}</div>${rows}${o.note ? o.note(xv) : ""}`);
+    if (o.link) hoverRoad(o.link, xv, box.id);
+  });
+  over.addEventListener("mouseleave", () => {
+    hideTip(); cross.setAttribute("visibility", "hidden"); dots.innerHTML = "";
+    if (o.link) hoverRoad(o.link, null, box.id);
+    S.dirty = true;
+  });
+  if (o.link) link(o.link, box.id, { setX(v) {
+    if (v == null || v < x0 || v > x1) { linked.setAttribute("visibility", "hidden"); return; }
+    linked.setAttribute("x1", X(v)); linked.setAttribute("x2", X(v)); linked.setAttribute("visibility", "visible");
+  } });
+}
+
+// --- stacked bars ----------------------------------------------------------------
+// o: bins [{x0, x1, v: [n per series]}], series [{name, color}], xFmt, yFmt, height, tip(bin), link
+function bars(box, o) {
+  if (held(box)) { S.dirty = true; return; }
+  box.innerHTML = "";
+  const sum = b => b.v.reduce((a, c) => a + c, 0);
+  const top = Math.max(0, ...o.bins.map(sum));
+  if (!(top > 0)) { box.innerHTML = `<div class="empty">${o.empty || "Nothing yet."}</div>`; if (o.link) link(o.link, box.id, null); return; }
+  if (o.series.length >= 2) legend(box, o.series.map(s => ({ name: s.name, color: s.color, box: true })));
+  const W = Math.max(260, box.clientWidth), H = o.height || 200, m = { l: o.left || 44, r: 14, t: 8, b: 24 };
+  const x0 = o.bins[0].x0, x1 = o.bins[o.bins.length - 1].x1;
+  const X = scale(x0, x1, m.l, W - m.r), Y = scale(0, top * 1.08, H - m.b, m.t);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": o.label || "" }, box);
+  const g = el("g", { class: "axis" }, svg);
+  for (const v of niceTicks(0, top * 1.08, 3)) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid"), "stroke-width": 1 }, g);
+    el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, g).textContent = (o.yFmt || String)(v);
+  }
+  for (const v of niceTicks(x0, x1, Math.max(2, Math.floor((W - m.l - m.r) / 80))))
+    el("text", { x: X(v), y: H - 6, "text-anchor": "middle" }, g).textContent = (o.xFmt || String)(v);
+  const full = X(o.bins[0].x1) - X(o.bins[0].x0), gap = full > 7 ? 2 : full > 3.5 ? 1 : 0;
+  const rects = o.bins.map(b => {
+    const bx = X(b.x0) + gap / 2, bw = Math.max(1, X(b.x1) - X(b.x0) - gap), group = el("g", {}, svg);
+    let base = 0;
+    const lastK = b.v.reduce((a, n, k) => n ? k : a, -1);
+    b.v.forEach((n, k) => {
+      if (!n) return;
+      const yA = Y(base) - (base > 0 ? 2 : 0), yB = Y(base + n);
+      base += n;
+      if (yA - yB < 0.5) return;
+      const r = k === lastK ? Math.min(4, bw / 2, yA - yB) : 0;
+      el("path", { d: `M${bx},${yA}V${yB + r}Q${bx},${yB} ${bx + r},${yB}H${bx + bw - r}Q${bx + bw},${yB} ${bx + bw},${yB + r}V${yA}Z`, fill: o.series[k].color }, group);
+    });
+    return group;
+  });
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--axis") }, svg);
+  const linked = el("line", { y1: m.t, y2: H - m.b, stroke: css("--text-primary"), "stroke-width": 1, "stroke-dasharray": "2 3", visibility: "hidden" }, svg);
+  const over = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, svg);
+  let lit = -1;
+  const light = i => { if (lit === i) return; rects.forEach((r, k) => r.setAttribute("opacity", i < 0 || k === i ? 1 : 0.45)); lit = i; };
+  over.addEventListener("mousemove", ev => {
+    const px = ev.clientX - svg.getBoundingClientRect().left, xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    const i = Math.min(o.bins.length - 1, Math.max(0, o.bins.findIndex(b => xv < b.x1)));
+    light(i);
+    showTip(ev, o.tip(o.bins[i]));
+    if (o.link) hoverRoad(o.link, xv, box.id);
+  });
+  over.addEventListener("mouseleave", () => { hideTip(); light(-1); if (o.link) hoverRoad(o.link, null, box.id); S.dirty = true; });
+  if (o.link) link(o.link, box.id, { setX(v) {
+    if (v == null || v < x0 || v > x1) { linked.setAttribute("visibility", "hidden"); return; }
+    linked.setAttribute("x1", X(v)); linked.setAttribute("x2", X(v)); linked.setAttribute("visibility", "visible");
+  } });
+}
+
+// --- the track from above ---------------------------------------------------------
+function trackMap(box, name, ends) {   // ends: how many best-effort drives ended in each 40 m of road
+  if (held(box)) { S.dirty = true; return; }
+  const g = S.geo && S.geo.maps[name];
+  box.innerHTML = "";
+  if (!g) { box.innerHTML = `<div class="empty">No line for this map yet.</div>`; link(name, box.id, null); return; }
+  const W = Math.max(240, box.clientWidth), H = 300, pad = 16, pts = g.pts;
+  let ax = Infinity, bx = -Infinity, az = Infinity, bz = -Infinity;
+  for (const p of pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
+  const k = Math.min((W - 2 * pad) / Math.max(bx - ax, 1), (H - 2 * pad) / Math.max(bz - az, 1));
+  const PX = x => W / 2 + (x - (ax + bx) / 2) * k, PZ = z => H / 2 + (z - (az + bz) / 2) * k;
+  const at = s => {   // the line's point at a distance along it
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][2] < s) lo = m; else hi = m; }
+    const a = pts[lo], b = pts[hi], f = b[2] > a[2] ? Math.min(Math.max((s - a[2]) / (b[2] - a[2]), 0), 1) : 0;
+    return [PX(a[0] + (b[0] - a[0]) * f), PZ(a[1] + (b[1] - a[1]) * f)];
+  };
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "The track from above, with where best-effort drives ended" }, box);
+  el("path", { d: pts.map((p, i) => `${i ? "L" : "M"}${PX(p[0]).toFixed(1)},${PZ(p[1]).toFixed(1)}`).join(""), fill: "none", stroke: css("--axis"), "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  for (const c of g.cps || []) { const p = at(c); el("circle", { cx: p[0], cy: p[1], r: 2, fill: css("--surface-1"), stroke: css("--text-secondary"), "stroke-width": 1 }, svg); }
+  ends.forEach((n, i) => { if (!n) return; const p = at((i + 0.5) * 40);
+    el("circle", { cx: p[0], cy: p[1], r: Math.min(11, 2.5 + 1.5 * Math.sqrt(n)), fill: css("--series-1"), opacity: 0.8, stroke: css("--surface-1"), "stroke-width": 2 }, svg); });
+  const lab = (s, text, up) => { const p = at(s), left = p[0] > W - 70; el("circle", { cx: p[0], cy: p[1], r: 4, fill: css("--text-primary"), stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+    el("text", { x: p[0] + (left ? -9 : 9), y: p[1] + (up ? -8 : 16), class: "dlbl halo", "text-anchor": left ? "end" : "start" }, svg).textContent = text; };
+  const a0 = at(0), a1 = at(g.length), close = Math.hypot(a0[0] - a1[0], a0[1] - a1[1]) < 40;
+  lab(0, "start", true); lab(g.length, "finish", !close);
+  const ring = el("circle", { r: 6, fill: "none", stroke: css("--text-primary"), "stroke-width": 2, visibility: "hidden" }, svg);
+  const setX = s => { if (s == null || s < 0 || s > g.length) { ring.setAttribute("visibility", "hidden"); return; }
+    const p = at(s); ring.setAttribute("cx", p[0]); ring.setAttribute("cy", p[1]); ring.setAttribute("visibility", "visible"); };
+  svg.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    let best = null, bd = 1e9;
+    for (const p of pts) { const d = (PX(p[0]) - mx) ** 2 + (PZ(p[1]) - my) ** 2; if (d < bd) { bd = d; best = p; } }
+    if (bd > 30 * 30) { hideTip(); setX(null); hoverRoad(name, null, box.id); return; }
+    const s = best[2], i = Math.min(Math.round(s / g.mark), (g.h || g.rv || [0]).length - 1), n = ends[Math.floor(s / 40)] || 0;
+    setX(s);
+    showTip(ev, `<div class="t">${meters(s)} along the road</div>` +
+      (g.h ? `<div class="row">Height of the road<b>${g.h[i].toFixed(1)} m</b></div>` : "") +
+      (g.rv ? `<div class="row">The record run's speed<b>${nf(g.rv[i])} km/h</b></div>` : "") +
+      `<div class="row">${swatch(css("--series-1"), false, true)}Best-effort drives that ended here<b>${n}</b></div>`);
+    hoverRoad(name, s, box.id);
+  });
+  svg.addEventListener("mouseleave", () => { hideTip(); setX(null); hoverRoad(name, null, box.id); S.dirty = true; });
+  link(name, box.id, { setX });
+}
+
+// --- the page -----------------------------------------------------------------------
+const tile = (k, v, d) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d || "&nbsp;"}</div></div>`;
+const tMax = () => Math.max(S.ep.length ? S.ep[S.ep.length - 1][T] : 0, S.tr.length ? S.tr[S.tr.length - 1][0] : 0);
+const tFrom = () => S.range ? tMax() - S.range * 60 : -1;
+const kind = e => e[EPS] === 0 ? 0 : e[PACED] > 0 ? 2 : 1;
+function kindText(e) {
+  if (e[EPS] === 0) return "best effort";
+  const from = e[FROM] > 0 ? ` from ${meters(e[FROM])}` : "";
+  return e[PACED] > 0 ? `paced ×${e[PACED].toFixed(2)}${from}` : `exploring ${+(e[EPS] * 100).toFixed(1)}%${from}`;
+}
+const result = e => e[WHY] === 0 && e[FIN] != null ? `finished in ${lap(e[FIN])}` : `${meters(e[PROG])}, ${WHY_TEXT[e[WHY]] || "ended"}`;
+
+function status() {
+  $("runName").textContent = S.run ? "· " + S.run : "";
+  const st = $("status");
+  if (!S.ok) st.innerHTML = "no answer from the dashboard; it stops when training stops";
+  else if (S.age == null) st.innerHTML = "waiting for the first runs";
+  else if (S.age < 90) st.innerHTML = `<b>training</b> · newest data ${Math.round(S.age)} s old`;
+  else st.innerHTML = `<b>not training</b> · last data ${dur(S.age)} ago`;
+}
+
+function drawTiles() {
+  const tr = S.tr.length ? S.tr[S.tr.length - 1] : null, t = tMax();
+  const decisions = tr ? tr[2] : 0;
+  const driving = S.cars.filter(c => c.state === "driving").length, stuck = S.cars.filter(c => c.state === "stuck").length,
+    none = S.cars.filter(c => c.state === "no window").length;
+  const fin = S.ep.reduce((a, e) => a + (e[WHY] === 0 ? 1 : 0), 0);
+  $("tiles").innerHTML =
+    tile("Time training", dur(t), S.started ? "last started " + esc(S.started) : "") +
+    tile("Decisions", decisions >= 1e6 ? (decisions / 1e6).toFixed(2) + " M" : nf(decisions), tr ? nf(tr[7]) + " a second" : "") +
+    tile("Race time driven", (decisions * S.stepS / 3600).toFixed(1) + " h", tr ? `${nf(tr[7] * S.stepS)} times real time` : "") +
+    tile("Updates", tr ? nf(tr[1]) : "–", tr ? nf(tr[8]) + " a second" : "") +
+    tile("Windows driving", `${driving} of ${S.cars.length}`, [stuck ? `${stuck} stuck` : "", none ? `${none} not open` : ""].filter(Boolean).join(", ")) +
+    tile("Runs", nf(S.ep.length), `${nf(fin)} finished`);
+}
+
+function buildMaps() {
+  const key = S.maps.map(m => m.name).join("|");
+  if (S.built === key) return;
+  S.built = key; S.links = {};
+  $("maps").innerHTML = S.maps.map((m, i) => `
+  <section class="mapsec">
+    <div class="maphead"><h2>${esc(m.name)}</h2><span class="sub" id="m${i}sub"></span></div>
+    <section class="tiles" id="m${i}tiles"></section>
+    <section class="grid">
+      <div class="card c8">
+        <div id="m${i}lapsWrap"><h2>Lap times</h2><p class="sub" id="m${i}lapsSub"></p><div class="chart" id="m${i}laps"></div></div>
+        <div id="m${i}farWrap"><h2>How far it gets</h2><p class="sub" id="m${i}farSub"></p><div class="chart" id="m${i}far"></div></div>
+      </div>
+      <div class="card c4"><h2>Track</h2><p class="sub">From above. A dot is where best-effort drives ended, larger for more of them. Small rings are checkpoints.</p><div class="chart" id="m${i}map"></div></div>
+      <div class="card c8"><h2>Where runs end</h2><p class="sub" id="m${i}endsSub"></p><div class="chart" id="m${i}ends"></div></div>
+      <div class="card c4"><h2>Where the driving goes</h2><p class="sub">The share of all driving that is on each kilometre of road.</p><div class="chart" id="m${i}share"></div></div>
+      <div class="card c6"><h2>Speed along the road</h2><p class="sub" id="m${i}speedSub"></p><div class="chart" id="m${i}speed"></div>
+        <h2>Height of the road</h2><div class="chart" id="m${i}height"></div></div>
+      <div class="card c6"><h2>Time against the record run</h2><p class="sub">Above the line the drive is behind the record run at that place; below it, ahead.</p><div class="chart" id="m${i}gap"></div></div>
+    </section>
+  </section>`).join("");
+}
+
+function drawMap(i) {
+  const m = S.maps[i], name = m.name, g = S.geo && S.geo.maps[name], length = g ? g.length : 0, from = tFrom();
+  $(`m${i}sub`).textContent = [length ? meters(length) : "", m.record_s != null ? `record ${(+m.record_s).toFixed(3)} s${m.record_by ? " (" + m.record_by + ")" : ""}` : "no record run",
+    "first driver " + (m.first_s != null ? (+m.first_s).toFixed(3) + " s" : "no finish")].filter(Boolean).join(" · ");
+  const all = [], drives = [];
+  for (const e of S.ep) if (e[MAP] === i) { all.push(e); if (e[EPS] === 0) drives.push(e); }
+  // the best-effort car's laps and distances, with the running figures of its last 20
+  const lapPts = [], lapUsual = [], lapBest = [], farPts = [], farUsual = [], farBest = [], laps20 = [], prog20 = [];
+  let best = Infinity, far = 0, usualLap = null, usualFar = null;
+  for (const e of drives) {
+    const x = e[T] / 60;
+    prog20.push(e[PROG]); if (prog20.length > 20) prog20.shift();
+    far = Math.max(far, e[PROG]); usualFar = median(prog20);
+    farPts.push([x, e[PROG], e]); farUsual.push([x, usualFar]); farBest.push([x, far]);
+    if (e[WHY] === 0 && e[FIN] != null) {
+      laps20.push(e[FIN]); if (laps20.length > 20) laps20.shift();
+      best = Math.min(best, e[FIN]); usualLap = mean(laps20);
+      lapPts.push([x, e[FIN], e]); lapUsual.push([x, usualLap]); lapBest.push([x, best]);
+    }
+  }
+  const last20 = drives.slice(-20), fin20 = last20.filter(e => e[WHY] === 0).length;
+  const lr = S.learn[name] || {};
+  let tiles = "";
+  if (best < Infinity) {
+    const d = [m.record_s != null ? `${Math.abs(best - m.record_s).toFixed(2)} s ${best < m.record_s ? "under" : "over"} the record` : "",
+      m.first_s != null ? `${Math.abs(best - m.first_s).toFixed(2)} s ${best < m.first_s ? "under" : "over"} the first driver` : ""].filter(Boolean).join("<br>");
+    tiles += tile("Best lap, this run", lap(best), d);
+  } else tiles += tile("Furthest, this run", far ? meters(far) : "–", length && far ? pct(far / length) + " of the map" : "");
+  if (usualLap != null) tiles += tile("Usual lap", lap(usualLap), `its last ${laps20.length} laps: ${Math.min(...laps20).toFixed(2)} to ${Math.max(...laps20).toFixed(2)}`);
+  if (fin20 < last20.length || best === Infinity) tiles += tile("Usual drive", usualFar != null ? meters(usualFar) : "–", length && usualFar != null ? pct(usualFar / length) + " of the map, the middle of its last 20" : "");
+  tiles += tile("Finishing", last20.length ? `${fin20} of ${last20.length}` : "–", "of its last best-effort drives");
+  tiles += tile("Runs here", nf(all.length), `${nf(drives.length)} best effort`);
+  if (lr.loss) tiles += tile("Learner's error here", lr.loss.toFixed(3), "its loss on this map's decisions");
+  if (lr.kept != null) tiles += tile("Kept in memory", lr.kept >= 1e6 ? (lr.kept / 1e6).toFixed(2) + " M" : nf(lr.kept), lr.batch_share != null ? `${nf(lr.batch_share)} of each batch of 1,024` : "decisions");
+  $(`m${i}tiles`).innerHTML = tiles;
+
+  const inR = p => p[0] * 60 >= from;
+  const s1 = css("--series-1"), s2 = css("--series-2"), s3 = css("--series-3");
+  // dots for up to 1,500 drives; beyond that, the spread of each stretch of time
+  const cloud = (pts, name, tipFn) => {
+    if (pts.length <= 1500) return { name, color: s1, kind: "dots", pts, tip: tipFn };
+    const n = 300, a = pts[0][0], w = (pts[pts.length - 1][0] - a) / n || 1, out = [];
+    for (const p of pts) { const k = Math.min(n - 1, Math.floor((p[0] - a) / w)); const b = out[k] || (out[k] = [a + (k + 0.5) * w, p[1], p[1]]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[1]); }
+    return { name: name + " (spread)", color: s1, kind: "band", pts: out.filter(Boolean) };
+  };
+  // lap times
+  const lp = lapPts.filter(inR);
+  const fp = farPts.filter(inR), finShare = fp.length ? fp.filter(p => p[2][WHY] === 0).length / fp.length : 0;
+  const showLaps = lp.length >= 3, showFar = !showLaps || (fp.length >= 1 && finShare < 0.9), tall = showLaps && showFar ? 200 : 300;
+  $(`m${i}lapsWrap`).style.display = showLaps ? "" : "none";
+  if (showLaps) {
+    const ys = lp.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(quantile(ys, 0.97), lo + 0.5), span = hi - lo, cut = hi + span * 0.08;
+    const shown = lp.filter(p => p[1] <= cut), off = lp.length - shown.length;
+    const refs = [], above = [];
+    for (const r of [{ y: m.record_s, label: "record run" }, { y: m.first_s, label: "first driver" }]) {
+      if (r.y == null) continue;
+      if (r.y >= lo - span * 0.5 && r.y <= hi + span * 0.8) refs.push(r); else above.push(`the ${r.label} (${(+r.y).toFixed(2)} s) is ${r.y > hi ? "above" : "below"} the chart`);
+    }
+    $(`m${i}lapsSub`).textContent = "Every lap by the car that takes no random actions." + (off ? ` ${off} slower ${off === 1 ? "lap is" : "laps are"} above the chart.` : "") +
+      (above.length ? " " + above.join("; ").replace(/^t/, "T") + "." : "");
+    chart($(`m${i}laps`), { height: tall, xFmt: mins, yFmt: v => v.toFixed(1), yLong: v => v.toFixed(2) + " s", xLong: v => dur(v * 60) + " in", refs,
+      yMax: refs.length ? null : cut,
+      series: [cloud(shown, "Each lap", p => lap(p[1])),
+        { name: "Average of its last 20", color: s1, kind: "line", pts: lapUsual.filter(inR) },
+        { name: "Best so far", color: s2, kind: "step", pts: lapBest.filter(inR) }] });
+  }
+  // how far it gets
+  $(`m${i}farWrap`).style.display = showFar ? "" : "none";
+  if (showFar) {
+    const near = length && far > 0.6 * length;
+    $(`m${i}farSub`).textContent = "Every drive by the car that takes no random actions, in meters of road." + (length && !near ? ` The finish is at ${meters(length)}.` : "");
+    chart($(`m${i}far`), { height: tall, xFmt: mins, yFmt: nf, yLong: meters, xLong: v => dur(v * 60) + " in", zero: true,
+      refs: near ? [{ y: length, label: "finish" }] : [], empty: "No best-effort drive yet.",
+      series: [cloud(fp, "Each drive", p => meters(p[1]) + (p[2] ? ", " + (WHY_TEXT[p[2][WHY]] || "") : "")),
+        { name: "Middle of its last 20", color: s1, kind: "line", pts: farUsual.filter(inR) },
+        { name: "Furthest so far", color: s2, kind: "step", pts: farBest.filter(inR) }] });
+  }
+  if (!length) return;
+  // where runs end, and where the driving goes
+  const bw = length > 15000 ? 200 : 100, nb = Math.ceil(length / bw), bins = [], ends40 = new Array(Math.ceil(length / 40) + 1).fill(0);
+  for (let b = 0; b < nb; b++) bins.push({ x0: b * bw, x1: Math.min((b + 1) * bw, length), v: [0, 0, 0] });
+  const km = new Array(Math.ceil(length / 1000)).fill(0);
+  let ended = 0, finished = 0, driven = 0;
+  for (const e of all) {
+    if (e[T] < from) continue;
+    const p = Math.min(e[PROG], length);
+    for (let k = 0; k < km.length && k * 1000 < p; k++) km[k] += Math.min(1000, p - k * 1000);
+    driven += p;
+    if (e[WHY] === 0) { finished++; continue; }
+    ended++;
+    bins[Math.min(nb - 1, Math.floor(p / bw))].v[kind(e)]++;
+    if (e[EPS] === 0) ends40[Math.floor(p / 40)]++;
+  }
+  $(`m${i}endsSub`).textContent = `Runs that stopped short of the finish, by where along the road they stopped: ${nf(ended)} in the time shown. ${nf(finished)} more finished.`;
+  const kinds = [{ name: "Best-effort drives", color: s1 }, { name: "Exploring runs", color: s2 }, { name: "Paced runs", color: s3 }];
+  bars($(`m${i}ends`), { bins, series: kinds, xFmt: nf, yFmt: nf, height: 210, link: name, empty: "No run has stopped short in the time shown.",
+    tip: b => `<div class="t">${nf(b.x0)} to ${meters(b.x1)}</div>` + kinds.map((k, j) => `<div class="row">${swatch(k.color, false, true)}${k.name}<b>${b.v[j]}</b></div>`).join("") +
+      (g.rv ? `<div class="n">The record run did ${nf(g.rv[Math.min(g.rv.length - 1, Math.round((b.x0 + b.x1) / 2 / g.mark))])} km/h here.</div>` : "") });
+  bars($(`m${i}share`), { bins: km.map((v, k) => ({ x0: k, x1: Math.min(k + 1, length / 1000), v: [driven ? v / driven : 0] })), series: [{ name: "Share of the driving", color: s1 }],
+    xFmt: v => v + " km", yFmt: pct, height: 210, left: 40, empty: "No driving in the time shown.",
+    tip: b => `<div class="t">Kilometre ${b.x0} to ${(+b.x1.toFixed(1))}</div><div class="row">${swatch(s1, false, true)}Share of the driving<b>${(b.v[0] * 100).toFixed(1)}%</b></div>` });
+  trackMap($(`m${i}map`), name, ends40);
+  // along the road: speed, height, and time against the record run
+  const tr = (S.traces && S.traces.maps[name]) || {}, marks = k => k * g.mark;
+  const line = (a, f) => (a || []).map((v, k) => [marks(k), v == null ? null : f ? f(v, k) : v]);
+  const bestName = tr.best && tr.best.reason === "finish" ? `Best lap (${lap(tr.best.finish_time)})` : "Furthest drive";
+  const xRoad = { x0: 0, x1: length, xFmt: nf, xLong: v => meters(v) + " along the road", link: name };
+  $(`m${i}speedSub`).textContent = tr.best || tr.last ? "In km/h, at each 20 m of road." : "In km/h. The drives' own speeds show once training has been started with the dashboard on and a best-effort drive has come in.";
+  chart($(`m${i}speed`), Object.assign({ height: 220, legend: true, yFmt: nf, yLong: v => nf(v) + " km/h", zero: true, empty: "No record run and no recorded drive for this map.",
+    series: [{ name: "Record run", color: css("--text-primary"), kind: "line", dash: true, pts: line(g.rv) },
+      { name: bestName, color: s1, kind: "line", pts: line(tr.best && tr.best.kmh) },
+      { name: "Latest drive", color: s2, kind: "line", pts: line(tr.last && tr.last.kmh) }] }, xRoad));
+  const hs = (g.h || []).filter(v => v != null), flat = hs.length && Math.max(...hs) - Math.min(...hs) < 8;
+  chart($(`m${i}height`), Object.assign({ height: 90, right: 128, yTicks: 2, yFmt: v => (flat ? v.toFixed(1) : nf(v)) + " m", yLong: v => v.toFixed(1) + " m", empty: "The road's height is not measured for this map.",
+    series: [{ color: css("--text-secondary"), kind: "line", pts: line(g.h) }] }, xRoad));
+  const gap = t => g.rt && t ? t.t.map((v, k) => [marks(k), k < g.rt.length ? +(v - g.rt[k]).toFixed(2) : null]) : [];
+  const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(v % 1 ? 1 : 0);
+  chart($(`m${i}gap`), Object.assign({ height: 330, legend: true, zero: true, yFmt: sign, yLong: v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + " s",
+    empty: g.rt ? "No best-effort drive has been recorded yet. They come in once training has been started with the dashboard on." : "The record run's times are not measured for this map.",
+    series: [{ name: bestName, color: s1, kind: "line", pts: gap(tr.best) }, { name: "Latest drive", color: s2, kind: "line", pts: gap(tr.last) }] }, xRoad));
+}
+
+function drawCars() {
+  const key = JSON.stringify([S.cars.map(c => [c.state, c.runs, c.note, c.map]), S.show]);
+  if (key === S.carsKey) return;
+  S.carsKey = key;
+  const mark = { driving: "good", showing: "good", stuck: "warn", waiting: "idle", stopped: "idle", "no window": "idle" };
+  const sh = S.show, drove = d => !d ? "–" : d.reason === "finish" && d.finish_time ? `finished in ${lap(d.finish_time)}` : `${meters(d.progress || 0)}, ${d.reason || "ended"}`;
+  $("cars").innerHTML = `<tr><th class="l">Window</th><th class="l">Map</th><th class="l">How it drives</th><th class="l">Now</th><th>Runs</th><th class="l">Its last run</th><th title="Decisions a second in its last run">A second</th></tr>` +
+    S.cars.map(c => {
+      const role = c.eps == null ? "–" : c.eps === 0 ? "its best" : `explores ${+(c.eps * 100).toFixed(1)}%` + (c.every === 2 ? ", every other run its best" : "");
+      const e = c.last;
+      return `<tr><td class="l">${c.port == null ? "car " + c.car : c.port}</td><td class="l">${esc(c.map || "–")}</td><td class="wrap">${role}</td>` +
+        `<td class="l"><span class="mark ${mark[c.state] || "idle"}">${c.state}</span></td><td>${nf(c.runs)}</td>` +
+        `<td class="wrap">${e ? result(e) : "–"}</td><td>${e && c.state === "driving" ? nf(e[DPS]) : "–"}</td></tr>` +
+        (c.state !== "driving" && c.note ? `<tr><td></td><td class="w" colspan="6">${esc(c.clock)} ${esc(c.note)}</td></tr>` : "");
+    }).join("") +
+    (sh ? `<tr><td class="l">${sh.port == null ? "–" : sh.port}</td><td class="l">${esc(sh.map || "–")}</td>` +
+      `<td class="wrap">${sh.mode === "network" ? "the show window: the network is driving it" : sh.mode === "own" ? "the show window: plays its own best drive back" : "the show window: plays the best drive back"}</td>` +
+      `<td class="l"><span class="mark ${mark[sh.state] || "idle"}">${esc(sh.state)}</span></td><td>${nf(sh.playbacks || 0)}</td>` +
+      `<td class="wrap">${drove(sh.last)}</td><td>–</td></tr>` +
+      (sh.text ? `<tr><td></td><td class="w" colspan="6">${esc(sh.clock)} ${esc(sh.text)}</td></tr>` : "") : "");
+  const n = S.cars.filter(c => c.state === "driving").length;
+  $("carsSub").textContent = `One game window each: ${n} driving of ${S.cars.length}. "Its best" is the car that takes no random actions.` +
+    (sh ? " The last row is the show window, which trains nothing: it shows the driver at normal speed, with the picture on." : "");
+}
+
+function addLog(rows) {
+  const box = $("log"), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  for (const r of rows) {
+    const d = document.createElement("div");
+    if (r[2].indexOf("***") >= 0) d.className = "best";
+    d.innerHTML = `<span class="c">${esc(r[0])}</span> ${esc(r[2])}`;
+    box.appendChild(d);
+  }
+  while (box.childNodes.length > 1500) box.removeChild(box.firstChild);
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+function drawLearning() {
+  const from = tFrom(), rows = S.tr.filter(r => r[0] >= from), c = css("--series-1");
+  const mini = (id, col, fmt, long) => chart($(id), { height: 130, yTicks: 3, xFmt: mins, xLong: v => dur(v * 60) + " in", yFmt: fmt, yLong: long || fmt, left: 48,
+    empty: "Nothing from the learner yet.", series: [{ color: c, kind: "line", pts: rows.map(r => [r[0] / 60, r[col]]) }] });
+  mini("lDps", 7, nf); mini("lUps", 8, nf); mini("lLoss", 5, v => v.toFixed(3)); mini("lQ", 6, v => v.toFixed(1), v => v.toFixed(2));
+}
+
+function drawRuns() {
+  const from = tFrom(), rows = [];
+  for (let i = S.ep.length - 1; i >= 0 && rows.length < 200; i--) if (S.ep[i][T] >= from) rows.push(S.ep[i]);
+  const port = {}; S.cars.forEach(c => port[c.car] = c.port);
+  $("runs").innerHTML = `<tr><th>At</th><th class="l">Window</th><th class="l">Map</th><th class="l">Kind</th><th>Distance</th><th class="l">How it ended</th><th>Top speed</th><th>Wall touches</th></tr>` +
+    rows.map(e => `<tr><td>${dur(e[T])}</td><td class="l">${port[e[CAR]] || "car " + e[CAR]}</td><td class="l">${esc((S.maps[e[MAP]] || {}).name || "")}</td><td class="l">${kindText(e)}</td>` +
+      `<td>${meters(e[PROG])}</td><td class="l">${e[WHY] === 0 && e[FIN] != null ? "finished in " + lap(e[FIN]) : WHY_TEXT[e[WHY]] || "ended"}</td><td>${nf(e[TOP])} km/h</td><td>${nf(e[WALLS])}</td></tr>`).join("");
+}
+
+function draw() {
+  S.dirty = false; S.lastDraw = Date.now();
+  document.querySelectorAll("button[data-range]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.range === S.range ? "true" : "false"));
+  buildMaps();
+  drawTiles();
+  S.maps.forEach((m, i) => drawMap(i));
+  drawLearning();
+  drawRuns();
+}
+
+async function poll() {
+  let more = false;
+  try {
+    const r = await fetch(`/api/state?boot=${encodeURIComponent(S.boot)}&ep=${S.ep.length}&tr=${S.tr.length}&log=${S.logN}`, { cache: "no-store" });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    if (d.boot !== S.boot) { S.boot = d.boot; S.ep = []; S.tr = []; S.logN = 0; $("log").innerHTML = ""; S.dirty = true; }
+    if (d.ep.length) { for (const e of d.ep) S.ep.push(e); S.dirty = true; more = d.ep.length >= 20000; }
+    if (d.tr.length) { for (const t of d.tr) S.tr.push(t); S.dirty = true; }
+    if (d.log.length) addLog(d.log);
+    S.logN = d.logN;
+    if (JSON.stringify(d.maps) !== JSON.stringify(S.maps)) S.dirty = true;
+    Object.assign(S, { run: d.run, maps: d.maps, cars: d.cars, show: d.show || null, learn: d.learn || {}, age: d.age, started: d.started, stepS: d.step_s || 0.04 });
+    if (d.geoV !== S.geoV) { S.geo = await (await fetch("/api/geo", { cache: "no-store" })).json(); S.geoV = d.geoV; S.dirty = true; }
+    if (d.traceV !== S.traceV) { S.traces = await (await fetch("/api/traces", { cache: "no-store" })).json(); S.traceV = d.traceV; S.dirty = true; }
+    S.ok = true;
+  } catch (e) { S.ok = false; }
+  status();
+  if (S.ok) { drawCars(); if (S.dirty && Date.now() - S.lastDraw > 1500 && !more) draw(); }
+  setTimeout(poll, more ? 30 : 1000);
+}
+
+document.querySelectorAll("button[data-range]").forEach(b => b.addEventListener("click", () => {
+  S.range = +b.dataset.range; localStorage.setItem("apex-range", S.range); draw();
+}));
+$("theme").addEventListener("click", () => {
+  const root = document.documentElement, dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark"; localStorage.setItem("apex-theme", root.dataset.theme); draw();
+});
+if (localStorage.getItem("apex-theme")) document.documentElement.dataset.theme = localStorage.getItem("apex-theme");
+let resizing = 0;
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrackmaniaNN training</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --band-fill: rgba(37,125,224,0.16);
+  --blk-road: rgba(120,120,120,0.32); --blk-banked: rgba(0,138,23,0.28); --blk-dirt: rgba(160,110,50,0.34);
+  --blk-platform: rgba(238,127,172,0.38); --blk-tuberoad: rgba(106,76,226,0.30);
+  --good: #006c10; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --band-fill: rgba(51,140,237,0.22);
+    --blk-road: rgba(170,170,170,0.26); --blk-banked: rgba(10,172,35,0.30); --blk-dirt: rgba(196,154,108,0.30);
+    --blk-platform: rgba(226,77,139,0.34); --blk-tuberoad: rgba(152,135,239,0.32);
+    --good: #53c556;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --band-fill: rgba(51,140,237,0.22);
+    --blk-road: rgba(170,170,170,0.26); --blk-banked: rgba(10,172,35,0.30); --blk-dirt: rgba(196,154,108,0.30);
+    --blk-platform: rgba(226,77,139,0.34); --blk-tuberoad: rgba(152,135,239,0.32);
+  --good: #53c556;
+}
+html, body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px 20px 40px; box-sizing: border-box; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 20px; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0; font-weight: 600; }
+h2 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--text-secondary); margin: 0 0 8px; font-size: 12px; }
+.status { color: var(--text-secondary); }
+.status b { font-weight: 600; }
+.filters { display: flex; gap: 6px; align-items: center; color: var(--text-secondary); margin-left: auto; flex-wrap: wrap; }
+button { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--ring);
+  border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .d { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.c8 { grid-column: span 8; } .c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c12 { grid-column: span 12; }
+@media (max-width: 1100px) { .c8, .c4, .c6 { grid-column: span 12; } }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; overflow: visible; }
+.axis text, .lbl { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dlbl { fill: var(--text-primary); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-secondary); font-size: 12px; margin: 0 0 6px; }
+.legend label, .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.sw.box { height: 10px; width: 10px; border-radius: 3px; }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--text-primary) 0 4px, transparent 4px 7px) !important; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); display: none; z-index: 10;
+  font-variant-numeric: tabular-nums; max-width: 340px; }
+.tip .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tip .t { color: var(--text-secondary); margin-bottom: 3px; }
+#log { height: 340px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#log div { border-bottom: 1px solid var(--grid); padding: 2px 0; }
+#log .gen { font-weight: 600; }
+.mark { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 4px; margin-right: 6px; }
+.mark.good { color: var(--good); border: 1px solid var(--good); }
+.mark.warn { color: var(--text-primary); background: var(--warning); color: #0b0b0b; }
+.mark.bad { color: #fff; background: var(--critical); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 500; position: sticky; top: 0; background: var(--surface-1); }
+td.l, th.l { text-align: left; white-space: normal; }
+.tablewrap { max-height: 420px; overflow: auto; }
+.empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+.techrow { display: grid; grid-template-columns: 84px 1fr auto; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; }
+.techrow .n { color: var(--text-secondary); }
+.techrow .bar { height: 10px; border-radius: 0 4px 4px 0; background: var(--series-1); min-width: 2px; }
+.techrow .c { font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>TrackmaniaNN training <span id="trackName" class="status"></span></h1>
+    <span id="status" class="status">connecting…</span>
+    <div class="filters" role="group" aria-label="Generations shown">
+      Generations shown:
+      <button data-range="50">Last 50</button>
+      <button data-range="200">Last 200</button>
+      <button data-range="1000">Last 1000</button>
+      <button data-range="0">All</button>
+      <button id="theme" title="Light or dark">Theme</button>
+    </div>
+  </header>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid">
+    <div class="card c8">
+      <h2>Time per generation</h2>
+      <p class="sub">Finish times in seconds. Generations where nothing finished leave a gap.</p>
+      <div id="times" class="chart"></div>
+    </div>
+    <div class="card c4">
+      <h2>Cars that finished</h2>
+      <p class="sub">Share of each generation's cars that reached the finish.</p>
+      <div id="finished" class="chart"></div>
+    </div>
+
+    <div class="card c12" id="boardCard">
+      <h2>The leaderboard</h2>
+      <p class="sub" id="boardSub">The map's leaderboard on TMNF-Exchange, where each player's best replay counts once, and where the track's best time would place on it.</p>
+      <section class="tiles" id="boardTiles"></section>
+      <div class="grid" style="gap:16px">
+        <div class="c6"><h2>Place over generations</h2><p class="sub">Where the best so far, and each generation's best, would place. 1st is at the top.</p><div id="boardPlace" class="chart"></div></div>
+        <div class="c6"><h2>Where the times fall</h2><p class="sub">How many players finished in each tenth of a second. The highlighted bar holds the track's best time.</p><div id="boardSpread" class="chart"></div></div>
+        <div class="c12"><h2>The way up</h2><p class="sub">The time it takes to reach each place, and how far the track's best time is from it.</p><div class="tablewrap" style="max-height:none"><table id="boardWay"></table></div></div>
+      </div>
+    </div>
+
+    <div class="card c12" id="techCard">
+      <h2>Technique rewards</h2>
+      <p class="sub">Cars that gained time on the best run with a driving technique (a speedslide, a drift, a brake tap and others), and so earned a small bonus. Only finishes count, and only stretches that gained.</p>
+      <div class="grid" style="gap:16px">
+        <div class="c8"><h2>Cars that gained time with a technique</h2><p class="sub">Each generation's finishers whose techniques gained time. Hover for which techniques, and the most time one gained.</p><div id="techCars" class="chart"></div></div>
+        <div class="c4"><h2>Which techniques paid</h2><p class="sub">How many times a car gained time with each, over the generations shown, and the most it gained in one run.</p><div id="techList"></div></div>
+      </div>
+    </div>
+
+    <div class="card c12" id="punishCard">
+      <h2>Punishments</h2>
+      <p class="sub">Finishes that lost speed for nothing: where the car's speed fell, it took longer than the best run over that stretch and the 30 m after it, and came out of it no faster. Each loses a little score, at most 0.1 s of finish time. Hover for how much they lost, and what the generation's best run lost.</p>
+      <div id="punishCars" class="chart"></div>
+      <h2 style="margin-top:20px">Wall hits</h2>
+      <p class="sub">How many times a car hit a wall, on average over all of the generation's cars. Each hit takes a little score, from finished and unfinished runs alike. Hover for how many cars hit one, and where the generation's best run did.</p>
+      <div id="wallHits" class="chart"></div>
+    </div>
+
+    <div class="card c8">
+      <h2>This generation</h2>
+      <p class="sub" id="liveSub">How far each car got; a full bar is a finish.</p>
+      <div id="live" class="chart"></div>
+    </div>
+    <div class="card c4">
+      <h2>Log</h2>
+      <p class="sub">Everything training prints, newest first.</p>
+      <div id="log"></div>
+    </div>
+
+    <div class="card c6">
+      <h2>Track</h2>
+      <p class="sub">Seen from above, after the last generation, over the map's blocks (each square is 32 m across; darker where blocks are stacked). Hover the route to see where you are along it, or a block to see what it is. <button id="flip">Flip</button></p>
+      <div id="mapLegend" class="legend"></div>
+      <div id="blockKey" class="legend"></div>
+      <div id="map" class="chart"></div>
+    </div>
+    <div class="card c6">
+      <h2>Time behind the world record</h2>
+      <p class="sub">The last generation's best run against the record, at each point along the route: above 0 it is behind.</p>
+      <div id="gap" class="chart"></div>
+      <h2 style="margin-top:14px">Speed along the route</h2>
+      <p class="sub">km/h when each run first reached each point. Dotted lines are checkpoints.</p>
+      <div id="speed" class="chart"></div>
+      <h2 style="margin-top:14px">Band width along the route</h2>
+      <p class="sub">Meters between the band's edges: how far apart the kept lines run.</p>
+      <div id="bandw" class="chart"></div>
+    </div>
+
+    <div class="card c12" id="mythCard">
+      <h2>The myth</h2>
+      <p class="sub">The world record's line, seen only in one-second visions: earned by coming near it from away, or given at a few places on the route. A car that stays in its shadow sees nothing. Each brain trusts each 100 m of it as its line has learned to, and children inherit that trust.</p>
+      <div class="grid" style="gap:16px">
+        <div class="c6"><h2>Trust in the myth</h2><p class="sub">The kept brains' trust, 0 to 1: their average, and the least and most trusting of them.</p><div id="mythTrust" class="chart"></div></div>
+        <div class="c6"><h2>Trust along the route</h2><p class="sub">The last generation's best brain, each 100 m of the route. Low bars are where its line stopped believing.</p><div id="mythAlong" class="chart"></div></div>
+        <div class="c4"><h2>Visions per car</h2><p class="sub">Rising means the cars are finding their way to the myth.</p><div id="mythVisions" class="chart"></div></div>
+        <div class="c4"><h2>Time in the shadow</h2><p class="sub">Share of all cars' driving spent hugging the record's line.</p><div id="mythShadow" class="chart"></div></div>
+        <div class="c4"><h2>How much the weights listen</h2><p class="sub">The best brain's average weight on the myth's inputs: 0 ignores it.</p><div id="mythFaith" class="chart"></div></div>
+        <div class="c12"><h2>The myth test</h2><p class="sub">Every 20 generations the best brain drives again with no visions, and with the myth shown the whole way. Far apart means it leans on the myth. Runs that didn't finish leave a gap; hover for them.</p><div id="mythTest" class="chart"></div></div>
+      </div>
+    </div>
+
+    <div class="card c12">
+      <h2>Generations</h2>
+      <p class="sub">The same data as a table, newest first (up to 300 rows of the generations shown).</p>
+      <div class="tablewrap"><table id="table"></table></div>
+    </div>
+  </section>
+  <div id="tip" class="tip" role="tooltip"></div>
+</div>
+
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const state = { info: null, gens: [], live: { gen: 0, count: 0, cars: [] }, events: [], lastEvent: 0, geo: null, geoVersion: -1, board: null, boardVersion: -1,
+  range: +(localStorage.getItem("tmnn-range") || 200), flip: localStorage.getItem("tmnn-flip") === "1",
+  layers: JSON.parse(localStorage.getItem("tmnn-layers") || "{}"), hoverS: null, ok: false, lastOk: 0 };
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
+const fmt = (v, d = 3) => v == null || isNaN(v) ? "–" : (+v).toFixed(d);
+// The map's leaderboard on TMNF-Exchange: only this track's own (board.map is the track it was fetched for).
+const board = () => state.board && state.info && state.board.map === state.info.track && state.board.times.length ? state.board : null;
+function place(sec) {   // one more than the players strictly faster
+  const b = board(); if (!b || sec == null) return null;
+  const ms = Math.round(sec * 1000); let lo = 0, hi = b.times.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (b.times[m] < ms) lo = m + 1; else hi = m; }
+  return lo + 1;
+}
+const yours = () => state.info && state.info.yours != null ? state.info.yours : null;   // your recorded run's time
+const ordinal = n => { const t = n % 100, s = t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"); return n.toLocaleString("en-US") + s; };
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function scale(d0, d1, r0, r1) {
+  const k = d1 === d0 ? 0 : (r1 - r0) / (d1 - d0);
+  return v => r0 + (v - d0) * k;
+}
+function niceTicks(lo, hi, n) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || raw;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+// --- tooltip ---------------------------------------------------------------
+const tip = $("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+const swatch = (color, dash) => `<span class="sw${dash ? " dash" : ""}" style="background:${color}"></span>`;
+
+function legend(container, items) {
+  const d = document.createElement("div");
+  d.className = "legend";
+  d.innerHTML = items.map(i => `<span>${i.box ? `<span class="sw box" style="background:${i.color}"></span>` : swatch(i.color, i.dash)}${i.name}</span>`).join("");
+  container.appendChild(d);
+}
+
+// --- line chart ---------------------------------------------------------------
+// opt: series [{name, color, pts: [[x, y|null]], step, dash, area}], refs [{y, label}], vlines [x],
+//      xFmt, yFmt, height, zero, yMin, yMax, yReverse (smallest at the top), onHover(x), empty
+function lineChart(box, opt) {
+  box.innerHTML = "";
+  const series = opt.series.filter(s => s.pts.some(p => p[1] != null));
+  if (!series.length) { box.innerHTML = `<div class="empty">${opt.empty || "No data yet."}</div>`; return; }
+  if (series.length >= 2) legend(box, series.map(s => ({ name: s.name, color: s.color, dash: s.dash })));
+  const W = Math.max(280, box.clientWidth), H = opt.height || 220, m = { l: 48, r: series.length <= 4 && opt.directLabels !== false ? 96 : 14, t: 8, b: 26 };
+  const xs = [], ys = [];
+  series.forEach(s => s.pts.forEach(p => { xs.push(p[0]); if (p[1] != null) ys.push(p[1]); }));
+  (opt.refs || []).forEach(r => ys.push(r.y));
+  if (opt.zero) ys.push(0);
+  let y0 = opt.yMin != null ? opt.yMin : Math.min(...ys), y1 = opt.yMax != null ? opt.yMax : Math.max(...ys);
+  const pad = (y1 - y0) * 0.06 || 1; if (opt.yMin == null) y0 -= pad; if (opt.yMax == null) y1 += pad;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const X = scale(x0, x1, m.l, W - m.r), Y = opt.yReverse ? scale(y0, y1, m.t, H - m.b) : scale(y0, y1, H - m.b, m.t);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": opt.label || "" }, box);
+  const g = el("g", { class: "axis" }, svg);
+  niceTicks(y0, y1, 4).forEach(v => {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid"), "stroke-width": 1 }, g);
+    el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, g).textContent = (opt.yFmt || (v => v))(v);
+  });
+  niceTicks(x0, x1, Math.max(2, Math.floor(W / 110))).forEach(v => {
+    el("text", { x: X(v), y: H - 8, "text-anchor": "middle" }, g).textContent = (opt.xFmt || (v => v))(v);
+  });
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--axis") }, g);
+  (opt.vlines || []).forEach(v => el("line", { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, stroke: css("--axis"), "stroke-dasharray": "2 3" }, g));
+  if (opt.zero) el("line", { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: css("--axis"), "stroke-width": 1.5 }, g);
+  (opt.refs || []).forEach(r => {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(r.y), y2: Y(r.y), stroke: css("--text-primary"), "stroke-dasharray": "5 4", "stroke-width": 1.5, opacity: 0.7 }, svg);
+  });
+  series.forEach(s => {
+    let d = "", open = false, last = null, area = "";
+    s.pts.forEach(p => {
+      if (p[1] == null) { open = false; return; }
+      const px = X(p[0]), py = Y(p[1]);
+      if (!open) { d += `M${px},${py}`; open = true; }
+      else if (s.step) d += `H${px}V${py}`;
+      else d += `L${px},${py}`;
+      last = [px, py, p[1]];
+    });
+    if (s.area) {
+      const pts = s.pts.filter(p => p[1] != null);
+      if (pts.length) area = `M${X(pts[0][0])},${Y(Math.max(y0, 0))}` + pts.map(p => `L${X(p[0])},${Y(p[1])}`).join("") + `L${X(pts[pts.length - 1][0])},${Y(Math.max(y0, 0))}Z`;
+      el("path", { d: area, fill: s.color, opacity: 0.18 }, svg);
+    }
+    el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-linejoin": "round", "stroke-linecap": "round",
+      "stroke-dasharray": s.dash ? "5 4" : "none" }, svg);
+    const lone = s.pts.filter(p => p[1] != null).length === 1;
+    if (lone && last) el("circle", { cx: last[0], cy: last[1], r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+    if (last && m.r > 20) s._end = last;
+  });
+  // labels at the right end, the reference lines' and the series' together, spread
+  // apart so none overlaps: pushed down from the top, then back up from the bottom
+  const gapY = 13, topY = m.t + 4, botY = H - m.b + 6;
+  const ends = (opt.refs || []).map(r => ({ y: Y(r.y), text: r.label }))
+    .concat(series.filter(s => s._end).map(s => ({ y: s._end[1], text: (s.short || s.name) + " " + (opt.yFmt || (v => v))(s._end[2]) })))
+    .sort((a, b) => a.y - b.y);
+  ends.forEach(e => e.at = e.y);
+  for (let i = 0; i < ends.length; i++) ends[i].at = Math.max(ends[i].at, i ? ends[i - 1].at + gapY : topY);
+  for (let i = ends.length - 1; i >= 0; i--) ends[i].at = Math.min(ends[i].at, i < ends.length - 1 ? ends[i + 1].at - gapY : botY);
+  ends.forEach(e => {
+    el("text", { x: W - m.r + 6, y: e.at + 4, class: "dlbl" }, svg).textContent = e.text;
+    // a short leader where the label had to move off its line
+    if (Math.abs(e.at - e.y) > 3) el("line", { x1: W - m.r + 1, x2: W - m.r + 5, y1: e.y, y2: e.at, stroke: css("--text-secondary"), "stroke-width": 1 }, svg);
+  });
+  // hover: crosshair and the value of each series at the nearest x
+  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: css("--text-secondary"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = series.map(s => el("circle", { r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }, svg));
+  const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left;
+    const xv = x0 + (mx - m.l) / (W - m.l - m.r) * (x1 - x0);
+    let rows = [], at = null;
+    series.forEach((s, i) => {
+      let best = null, bd = Infinity;
+      for (const p of s.pts) { const dd = Math.abs(p[0] - xv); if (dd < bd) { bd = dd; best = p; } }
+      if (best && best[1] != null) {
+        at = at == null ? best[0] : at;
+        dots[i].setAttribute("cx", X(best[0])); dots[i].setAttribute("cy", Y(best[1])); dots[i].setAttribute("visibility", "visible");
+        rows.push(`<div class="row">${swatch(s.color, s.dash)}${s.name}: <b>${(opt.yFmt || (v => v))(best[1])}</b></div>`);
+      } else dots[i].setAttribute("visibility", "hidden");
+    });
+    if (at == null) at = xv;
+    cross.setAttribute("x1", X(at)); cross.setAttribute("x2", X(at)); cross.setAttribute("visibility", "visible");
+    const extra = opt.tipExtra ? opt.tipExtra(at) : "";
+    showTip(ev, `<div class="t">${(opt.xTip || opt.xFmt || (v => v))(at)}</div>${rows.join("")}${extra}`);
+    if (opt.onHover) opt.onHover(at);
+  });
+  hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); if (opt.onHover) opt.onHover(null); });
+}
+
+// --- bar chart ---------------------------------------------------------------
+// opt: bars [{x, y, color, tip}], xCount, yMax, yFmt, xFmt, height, legendItems, labels [{i, text}]
+function barChart(box, opt) {
+  box.innerHTML = "";
+  if (!opt.bars.length) { box.innerHTML = `<div class="empty">${opt.empty || "No data yet."}</div>`; return; }
+  if (opt.legendItems) legend(box, opt.legendItems);
+  const W = Math.max(280, box.clientWidth), H = opt.height || 200, m = { l: 40, r: 10, t: 14, b: 24 };
+  const n = opt.xCount || opt.bars.length;
+  const slot = (W - m.l - m.r) / n, gap = slot > 6 ? 2 : slot > 3 ? 1 : 0, bw = Math.max(1, slot - gap);
+  const Y = scale(0, opt.yMax, H - m.b, m.t);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": opt.label || "" }, box);
+  const g = el("g", { class: "axis" }, svg);
+  niceTicks(0, opt.yMax, 4).forEach(v => {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid") }, g);
+    el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, g).textContent = (opt.yFmt || (v => v))(v);
+  });
+  const every = Math.max(1, Math.ceil(n / Math.floor(W / 60)));
+  opt.bars.forEach((b, i) => {
+    const x = m.l + b.slot * slot + gap / 2, top = Y(Math.max(0, b.y)), h = Math.max(0, H - m.b - top);
+    const r = Math.min(4, bw / 2, h);
+    // rounded data end, square at the baseline
+    const path = h <= 0 ? "" : `M${x},${H - m.b}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${H - m.b}Z`;
+    if (path) el("path", { d: path, fill: b.color }, svg);
+    if (b.slot % every === 0) el("text", { x: x + bw / 2, y: H - 8, "text-anchor": "middle", class: "lbl" }, svg).textContent = (opt.xFmt || (v => v))(b.x);
+    const hitbox = el("rect", { x: m.l + b.slot * slot, y: m.t, width: slot, height: H - m.b - m.t, fill: "transparent" }, svg);
+    hitbox.addEventListener("mousemove", ev => showTip(ev, b.tip));
+    hitbox.addEventListener("mouseleave", hideTip);
+  });
+  (opt.labels || []).forEach(l => {
+    const b = opt.bars[l.i];
+    el("text", { x: m.l + b.slot * slot + slot / 2, y: Y(b.y) - 4, "text-anchor": "middle", class: "dlbl" }, svg).textContent = l.text;
+  });
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--axis") }, g);
+}
+
+// --- the track map ---------------------------------------------------------------
+const LAYERS = [
+  { key: "blocks", name: "Blocks", color: () => css("--blk-road"), box: true },
+  { key: "yours", name: "Your run", color: () => css("--series-4") },
+  { key: "band", name: "Band", color: () => css("--band-fill"), box: true },
+  { key: "top", name: "Kept lines", color: () => css("--text-secondary") },
+  { key: "best", name: "Best line", color: () => css("--series-3") },
+  { key: "gen", name: "Last generation's best", color: () => css("--series-1") },
+  { key: "exp", name: "Explorer", color: () => css("--series-2") },
+  { key: "wr", name: "The myth (world record), faded where the best brain doesn't trust it", color: () => css("--text-primary"), dash: true },
+];
+const BLOCK_KINDS = [
+  { key: "road", name: "Road" }, { key: "banked", name: "Banked road" }, { key: "dirt", name: "Dirt" },
+  { key: "platform", name: "Platform and circuit" }, { key: "tuberoad", name: "Tube road" },
+];
+const blockKindName = k => { const f = BLOCK_KINDS.find(b => b.key === k); return f ? f.name.toLowerCase() : "not road"; };
+function mapLegend() {
+  const box = $("mapLegend");
+  box.innerHTML = LAYERS.map(l => `<label><input type="checkbox" data-layer="${l.key}" ${state.layers[l.key] === false ? "" : "checked"}>` +
+    (l.box ? `<span class="sw box" style="background:${l.color()}"></span>` : swatch(l.color(), l.dash)) + `${l.name}</label>`).join("");
+  box.querySelectorAll("input").forEach(i => i.addEventListener("change", () => {
+    state.layers[i.dataset.layer] = i.checked; localStorage.setItem("tmnn-layers", JSON.stringify(state.layers)); drawMap();
+  }));
+}
+let mapProj = null;
+function drawMap() {
+  const box = $("map"), geo = state.geo;
+  box.innerHTML = "";
+  if (!geo || !geo.route) { box.innerHTML = `<div class="empty">The track appears after the first generation.</div>`; return; }
+  const on = k => state.layers[k] !== false;
+  const blocks = geo.blocks || [];
+  const all = geo.route.concat(geo.bandLo || [], geo.bandHi || [], blocks.flatMap(b => [[b.c[0], b.c[1]], [b.c[2], b.c[3]]]));
+  let minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0]));
+  let minZ = Math.min(...all.map(p => p[1])), maxZ = Math.max(...all.map(p => p[1]));
+  const W = Math.max(280, box.clientWidth), pad = 12;
+  const k = (W - 2 * pad) / Math.max(1, maxX - minX);
+  const H = Math.min(620, Math.max(240, (maxZ - minZ) * k + 2 * pad));
+  const kk = Math.min(k, (H - 2 * pad) / Math.max(1, maxZ - minZ));
+  const ox = (W - (maxX - minX) * kk) / 2, oz = (H - (maxZ - minZ) * kk) / 2;
+  const P = p => [ox + (p[0] - minX) * kk, state.flip ? H - oz - (p[1] - minZ) * kk : oz + (p[1] - minZ) * kk];
+  const unP = (px, py) => [minX + (px - ox) / kk, minZ + (state.flip ? H - oz - py : py - oz) / kk];
+  mapProj = { P };
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": "Map of the track" }, box);
+  // the map's blocks, under everything: one square per 32 m cell they cover
+  const kinds = [...new Set(blocks.map(b => b.k))];
+  $("blockKey").innerHTML = blocks.length && on("blocks") ? BLOCK_KINDS.filter(k => kinds.includes(k.key)).map(k =>
+    `<span><span class="sw box" style="background:${css("--blk-" + k.key)}"></span>${k.name}</span>`).join("") +
+    `<span><span class="sw box" style="background:none;outline:1.5px solid ${css("--text-primary")}"></span>start, checkpoint, finish</span>` : "";
+  if (on("blocks")) {
+    blocks.slice().sort((a, b) => a.y[0] - b.y[0]).forEach(b => {
+      for (let x = b.c[0]; x < b.c[2]; x += 32) for (let z = b.c[1]; z < b.c[3]; z += 32) {
+        const a = P([x, z]), c = P([x + 32, z + 32]);
+        el("rect", { x: Math.min(a[0], c[0]) + 0.75, y: Math.min(a[1], c[1]) + 0.75, width: Math.abs(c[0] - a[0]) - 1.5, height: Math.abs(c[1] - a[1]) - 1.5,
+          rx: 2, fill: b.k === "none" ? "none" : css("--blk-" + b.k),
+          stroke: b.role ? css("--text-primary") : "none", "stroke-width": b.role ? 1.5 : 0 }, svg);
+      }
+    });
+  }
+  const line = (pts, attrs) => el("path", Object.assign({ d: pts.map((p, i) => (i ? "L" : "M") + P(p).join(",")).join(""), fill: "none",
+    "stroke-linejoin": "round", "stroke-linecap": "round" }, attrs), svg);
+  // the line you recorded (route.txt): the guide every run is measured along
+  line(geo.route, on("yours") ? { stroke: css("--series-4"), "stroke-width": 2 } : { stroke: css("--axis"), "stroke-width": 1, "stroke-dasharray": "2 4" });
+  if (on("band") && geo.bandLo) {
+    const poly = geo.bandLo.concat(geo.bandHi.slice().reverse());
+    el("path", { d: poly.map((p, i) => (i ? "L" : "M") + P(p).join(",")).join("") + "Z", fill: css("--band-fill"), stroke: "none" }, svg);
+  }
+  if (on("top")) (geo.topLines || []).forEach(l => line(l.points, { stroke: css("--text-secondary"), "stroke-width": 1, opacity: 0.55 }));
+  if (on("best") && geo.bestLine) line(geo.bestLine, { stroke: css("--series-3"), "stroke-width": 2 });
+  if (on("wr") && geo.wrLine) {
+    if (geo.mythTrust) {
+      // each piece of the record's line as clear as the best brain trusts that part of the route
+      const marks = geo.marks.map(s => routePointAt(s));
+      const sectionOf = p => { let bi = 0, bd = Infinity; marks.forEach((m, i) => { const d = (m[0] - p[0]) ** 2 + (m[1] - p[1]) ** 2; if (d < bd) { bd = d; bi = i; } });
+        return Math.min(geo.mythTrust.length - 1, Math.floor(geo.marks[bi] / geo.mythSection)); };
+      for (let i = 1; i < geo.wrLine.length; i++) {
+        const t = geo.mythTrust[sectionOf(geo.wrLine[i])];
+        line([geo.wrLine[i - 1], geo.wrLine[i]], { stroke: css("--text-primary"), "stroke-width": 2, "stroke-dasharray": "5 4", opacity: 0.15 + 0.85 * t });
+      }
+    } else line(geo.wrLine, { stroke: css("--text-primary"), "stroke-width": 1.5, "stroke-dasharray": "5 4", opacity: 0.8 });
+  }
+  if (on("exp")) (geo.explorers || []).forEach(e => line(e.points, { stroke: css("--series-2"), "stroke-width": 2 }));
+  if (on("gen") && geo.genBest) line(geo.genBest.points, { stroke: css("--series-1"), "stroke-width": 2 });
+  const start = P(geo.route[0]);
+  el("circle", { cx: start[0], cy: start[1], r: 5, fill: css("--surface-1"), stroke: css("--text-primary"), "stroke-width": 2 }, svg);
+  el("text", { x: start[0] + 8, y: start[1] + 4, class: "dlbl" }, svg).textContent = "start";
+  const marker = el("circle", { r: 5, fill: css("--text-primary"), stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }, svg);
+  mapProj.marker = marker;
+  svg.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    let bi = 0, bd = Infinity;
+    geo.marks.forEach((s, i) => {
+      const p = P(routePointAt(s)); const d = (p[0] - mx) ** 2 + (p[1] - my) ** 2;
+      if (d < bd) { bd = d; bi = i; }
+    });
+    if (bd > 40 * 40) {
+      marker.setAttribute("visibility", "hidden");
+      const w = unP(mx, my), here = on("blocks") ? blocks.filter(b => w[0] >= b.c[0] && w[0] < b.c[2] && w[1] >= b.c[1] && w[1] < b.c[3]) : [];
+      if (!here.length) { hideTip(); return; }
+      showTip(ev, `<div class="t">Cell ${Math.floor(w[0] / 32)}, ${Math.floor(w[1] / 32)}</div>` + here.sort((a, b) => b.y[0] - a.y[0]).map(b =>
+        `<div class="row"><b>${b.n}</b> ${blockKindName(b.k)}${b.role ? ", " + b.role : ""}, ${fmt(b.y[0], 0)} to ${fmt(b.y[1], 0)} m up</div>`).join(""));
+      return;
+    }
+    setMarker(geo.marks[bi]);
+    showTip(ev, alongTip(geo.marks[bi]));
+  });
+  svg.addEventListener("mouseleave", () => { hideTip(); marker.setAttribute("visibility", "hidden"); });
+  if (state.hoverS != null) setMarker(state.hoverS);
+}
+// the point s meters along route.txt, from its points (2 m apart)
+function routePointAt(s) {
+  const r = state.geo.route; let acc = 0;
+  for (let i = 1; i < r.length; i++) {
+    const d = Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
+    if (acc + d >= s) { const t = d ? (s - acc) / d : 0; return [r[i - 1][0] + t * (r[i][0] - r[i - 1][0]), r[i - 1][1] + t * (r[i][1] - r[i - 1][1])]; }
+    acc += d;
+  }
+  return r[r.length - 1];
+}
+function setMarker(s) {
+  if (!mapProj || !mapProj.marker) return;
+  if (s == null) { mapProj.marker.setAttribute("visibility", "hidden"); return; }
+  const p = mapProj.P(routePointAt(s));
+  mapProj.marker.setAttribute("cx", p[0]); mapProj.marker.setAttribute("cy", p[1]); mapProj.marker.setAttribute("visibility", "visible");
+}
+function alongTip(s) {
+  const geo = state.geo, i = Math.round(s / 2);
+  const rows = [`<div class="t">${Math.round(s)} m along the route</div>`];
+  if (geo.bandWidth) rows.push(`<div class="row">Band width: <b>${fmt(geo.bandWidth[i], 1)} m</b></div>`);
+  if (geo.wrGap && geo.wrGap[i] != null) rows.push(`<div class="row">Behind the record: <b>${fmt(geo.wrGap[i], 3)} s</b></div>`);
+  if (geo.genSpeed && geo.genSpeed[i] != null) rows.push(`<div class="row">Speed: <b>${fmt(geo.genSpeed[i], 0)} km/h</b></div>`);
+  return rows.join("");
+}
+
+// --- the panels ---------------------------------------------------------------
+function shown() { return state.range ? state.gens.slice(-state.range) : state.gens; }
+const median = a => a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null;
+
+function drawTiles() {
+  const gens = state.gens, last = gens[gens.length - 1], info = state.info || {};
+  const best = gens.reduce((m, g) => g.bestSoFar != null && (m == null || g.bestSoFar < m) ? g.bestSoFar : m, null);
+  const wr = info.wr ? info.wr.time : null;
+  const session = last ? gens.slice(-last.run) : [];
+  const reps = session.filter(g => g.repeated != null), matched = reps.filter(g => g.repeated).length;
+  const recent = gens.slice(-21);
+  const pace = recent.length > 1 ? (recent.length - 1) / ((recent[recent.length - 1].at - recent[0].at) / 3600000) : null;
+  const tiles = [
+    { k: "Generation", v: last ? last.gen : "–", d: last ? `${last.run} this session` : "waiting for the first" },
+    { k: "Best time on this track", v: best != null ? fmt(best) + " s" : "–", d: best == null ? "nothing has finished yet" : wr != null ? `${(best - wr >= 0 ? "+" : "")}${fmt(best - wr)} s on the record (${fmt(100 * best / wr, 1)}%)` : "no world record imported" },
+    { k: "Last generation's best", v: last ? (last.best != null ? fmt(last.best) + " s" : fmt(last.progress, 0) + "%") : "–", d: last ? last.bestText : "" },
+    { k: "Finished last generation", v: last ? `${last.finishes.length} of ${last.cars}` : "–", d: last ? `big jumps: ${last.bigFinished} of ${last.big}` : "" },
+    { k: "Band", v: last ? `${last.bandLines} line${last.bandLines === 1 ? "" : "s"}` : "–", d: last && last.bandWidest != null ? `widest ${fmt(last.bandWidest, 1)} m` : "no band yet" },
+    { k: "Repeat check", v: reps.length ? `${matched} of ${reps.length}` : "–", d: reps.length ? (matched === reps.length ? "every repeat matched" : `${reps.length - matched} didn't repeat`) : "nothing checked yet this session" },
+    { k: "Pace", v: pace ? `${Math.round(pace)}/hour` : "–", d: "generations, over the last 20" },
+    { k: "World record", v: wr != null ? fmt(wr) + " s" : "–", d: info.wr ? info.wr.player : "import one with --game wr" },
+  ];
+  const mine = yours();
+  tiles.splice(2, 0, { k: "Your run", v: mine != null ? fmt(mine) + " s" : "–",
+    d: mine == null ? ("yours" in info ? "route.txt has no time: record the track again to add it" : "restart training to show it")
+      : (best != null ? (best < mine ? `the nets are ${fmt(mine - best)} s faster` : best > mine ? `the nets are ${fmt(best - mine)} s slower` : "the nets tie it") : "nothing has finished yet") +
+        (place(mine) != null ? `; ${ordinal(place(mine))} on the leaderboard` : "") });
+  const b = board(), p = place(best);
+  tiles.splice(2, 0, b && p != null
+    ? { k: "Leaderboard place", v: ordinal(p), html: `of ${(b.times.length + (p > b.times.length ? 1 : 0)).toLocaleString("en-US")} on <a href="${esc(b.url)}" target="_blank" rel="noopener">TMNF-Exchange</a>` +
+        (p > 1 ? `<br><span title="${esc(b.players[p - 2])}, ${fmt(b.times[p - 2] / 1000)} s">${fmt(best - b.times[p - 2] / 1000 )} s to ${ordinal(p - 1)}</span>` : "") }
+    : { k: "Leaderboard place", v: "–", d: !b ? "looking up the map on TMNF-Exchange" : "nothing has finished yet" });
+  if (last && last.tech) {
+    const t = last.tech;
+    tiles.push({ k: "Techniques that gained", v: `${t.cars} of ${t.finishers}`,
+      d: t.cars ? `finishers last generation; most ${fmt(t.most)} s (${t.mostUsed}); ${t.kept} of the ${t.keptOf} kept` : "finishers last generation" });
+  }
+  if (last && last.punish && last.punish.of) {
+    const p = last.punish;
+    tiles.push({ k: "Lost speed for nothing", v: `${p.cars} of ${p.of}`,
+      d: p.cars ? `finishers last generation, ${fmt(p.mean, 2)} s each; the best run ${p.best ? fmt(p.best, 2) + " s" : "none"}; ${p.kept} of the ${p.keptOf} kept` : "finishers last generation" });
+  }
+  if (last && last.walls && last.walls.said) {
+    const w = last.walls;
+    tiles.push({ k: "Wall hits a car", v: fmt(w.meanAll, 1),
+      d: `last generation; ${w.cars} of ${w.of} cars hit one; the best run ${w.best ? w.best + (w.best === 1 ? " time" : " times") : "none"}` });
+  }
+  if (last && last.myth) tiles.push({ k: "Trust in the myth", v: fmt(last.myth.trust, 2), d: `${fmt(last.myth.visions, 1)} visions a car, ${fmt(last.myth.shadow, 0)}% in its shadow` });
+  $("tiles").innerHTML = tiles.map(t => `<div class="tile"><div class="k">${t.k}</div><div class="v">${t.v}</div><div class="d">${t.html != null ? t.html : esc(t.d)}</div></div>`).join("");
+}
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function drawTimes() {
+  const gens = shown(), wr = state.info && state.info.wr ? state.info.wr.time : null;
+  lineChart($("times"), {
+    label: "Finish time per generation",
+    series: [
+      { name: "Generation's best", short: "gen best", color: css("--series-1"), pts: gens.map(g => [g.gen, g.best]) },
+      { name: "Median finisher", short: "median", color: css("--series-2"), pts: gens.map(g => [g.gen, median(g.finishes)]) },
+      { name: "Best so far", short: "best", color: css("--series-3"), step: true, pts: gens.map(g => [g.gen, g.bestSoFar]) },
+    ],
+    refs: [wr != null ? { y: wr, label: "WR " + fmt(wr) } : null, yours() != null ? { y: yours(), label: "you " + fmt(yours()) } : null].filter(Boolean),
+    yFmt: v => (+v).toFixed(2), xFmt: v => Math.round(v), xTip: v => "Generation " + Math.round(v),
+    tipExtra: x => { const g = gens.find(g => g.gen === x); return g ? `<div class="row">Finished: <b>${g.finishes.length} of ${g.cars}</b></div>` +
+      (place(g.bestSoFar) != null ? `<div class="row">Best so far on the leaderboard: <b>${ordinal(place(g.bestSoFar))}</b></div>` : "") +
+      (g.explorers.length ? `<div class="row">Explorer: car ${g.explorers[0].car}, ${esc(g.explorers[0].text)}</div>` : "") +
+      (g.newBest ? `<div class="row"><span class="mark good">★ new best</span></div>` : "") +
+      (g.repeated === false ? `<div class="row"><span class="mark warn">⚠ didn't repeat</span></div>` : "") : ""; },
+    height: 260, empty: "No finishes yet.",
+  });
+}
+function drawFinished() {
+  const gens = shown();
+  barChart($("finished"), {
+    label: "Share of cars that finished, per generation",
+    bars: gens.map((g, i) => ({ slot: i, x: g.gen, y: 100 * g.finishes.length / g.cars, color: css("--series-1"),
+      tip: `<div class="t">Generation ${g.gen}</div><div class="row">Finished: <b>${g.finishes.length} of ${g.cars}</b></div><div class="row">Big jumps finished: ${g.bigFinished} of ${g.big}</div>` })),
+    xCount: gens.length, yMax: 100, yFmt: v => v + "%", height: 260,
+  });
+}
+function drawLive() {
+  const L = state.live, cars = L.cars;
+  $("liveSub").textContent = L.gen ? `Generation ${L.gen} of this session: ${cars.length} of ${L.count} cars driven. How far each got; a full bar is a finish.` : "Waiting for the first car.";
+  const colors = { normal: css("--series-1"), big: css("--series-2"), carried: css("--series-3") };
+  const names = { normal: "Bred from the best", big: "Big jump", carried: "Last generation's best, unchanged" };
+  const fastest = cars.filter(c => c.finished).sort((a, b) => a.time - b.time)[0];
+  const bars = cars.map(c => ({ slot: c.car - 1, x: c.car, y: c.progress, color: colors[c.kind],
+    tip: `<div class="t">Car ${c.car} (port ${c.port})</div><div class="row">${swatch(colors[c.kind])}${names[c.kind]}</div><div class="row"><b>${esc(c.text)}</b></div>` }));
+  barChart($("live"), {
+    label: "Progress of each car this generation",
+    bars, xCount: Math.max(L.count, 1), yMax: 100, yFmt: v => v + "%", height: 220,
+    legendItems: ["carried", "normal", "big"].map(k => ({ name: names[k], color: colors[k], box: true })),
+    labels: fastest ? [{ i: cars.indexOf(fastest), text: fmt(fastest.time) }] : [],
+    empty: "Waiting for the first car.",
+  });
+}
+function drawAlong() {
+  const geo = state.geo;
+  const opts = { xFmt: v => Math.round(v) + " m", xTip: v => Math.round(v) + " m along the route", height: 170,
+    onHover: s => { state.hoverS = s; setMarker(s); }, vlines: state.info ? state.info.checkpoints : [] };
+  if (!geo || !geo.marks) { ["gap", "speed", "bandw"].forEach(id => $(id).innerHTML = `<div class="empty">After the first generation.</div>`); return; }
+  const M = geo.marks;
+  lineChart($("gap"), Object.assign({}, opts, { label: "Time behind the world record along the route", zero: true,
+    series: [{ name: "Behind the record", short: "", color: css("--series-1"), pts: geo.wrGap ? M.map((s, i) => [s, geo.wrGap[i]]) : [] }],
+    yFmt: v => (+v).toFixed(2) + " s", directLabels: false,
+    empty: state.info && state.info.wr ? "The last generation's best didn't get far enough along the route to compare." : "No world record imported for this track (--game wr)." }));
+  lineChart($("speed"), Object.assign({}, opts, { label: "Speed along the route",
+    series: [
+      { name: "Last generation's best", short: "gen best", color: css("--series-1"), pts: M.map((s, i) => [s, geo.genSpeed ? geo.genSpeed[i] : null]) },
+      { name: "World record", short: "WR", color: css("--series-2"), pts: geo.wrSpeed ? M.map((s, i) => [s, geo.wrSpeed[i]]) : [] },
+      { name: "Speed reference (input 14)", short: "ref", color: css("--series-3"), pts: geo.refSpeed ? M.map((s, i) => [s, geo.refSpeed[i]]) : [] },
+    ], yFmt: v => Math.round(v), height: 200 }));
+  lineChart($("bandw"), Object.assign({}, opts, { label: "Band width along the route",
+    series: [{ name: "Band width", short: "", color: css("--series-1"), area: true, pts: geo.bandWidth ? M.map((s, i) => [s, geo.bandWidth[i]]) : [] }],
+    yFmt: v => (+v).toFixed(Number.isInteger(+v) ? 0 : 1) + " m", yMin: 0, directLabels: false, empty: "No band yet: the first finish makes one." }));
+}
+// The fixed order of the techniques, as in Technique.cs.
+const TECHS = ["speedslide", "drift", "neoslide", "bugslide", "autoslide", "brake tap", "release", "wiggle", "airbrake"];
+const techText = t => !t || !t.cars ? "–" : TECHS.filter(n => t.by[n]).map(n => `${n} ${t.by[n]}`).join(", ") + ` (most ${fmt(t.most)} s)`;
+function drawTech() {
+  const gens = shown(), card = $("techCard"), with_ = gens.filter(g => g.tech);
+  card.style.display = with_.length || state.gens.length === 0 ? "" : "none";
+  if (!with_.length) { $("techCars").innerHTML = $("techList").innerHTML = `<div class="empty">After the first generation with technique rewards.</div>`; return; }
+  const top = Math.max(1, ...with_.map(g => g.tech.cars));
+  barChart($("techCars"), {
+    label: "Cars that gained time with a technique, per generation",
+    bars: gens.map((g, i) => g.tech ? { slot: i, x: g.gen, y: g.tech.cars, color: css("--series-1"),
+      tip: `<div class="t">Generation ${g.gen}</div><div class="row">Gained time with a technique: <b>${g.tech.cars} of ${g.tech.finishers}</b> finishers</div>` +
+        (g.tech.cars ? `<div class="row">${esc(TECHS.filter(n => g.tech.by[n]).map(n => `${n} ${g.tech.by[n]}`).join(", "))}</div>` +
+          `<div class="row">Most gained: <b>${fmt(g.tech.most)} s</b> (${esc(g.tech.mostUsed)})</div><div class="row">Kept for breeding: ${g.tech.kept} of ${g.tech.keptOf}</div>` : "") } : null).filter(Boolean),
+    xCount: gens.length, yMax: top, yFmt: v => Number.isInteger(v) ? v : "", height: 220,
+    empty: "No generations with technique rewards yet.",
+  });
+  const rows = TECHS.map(n => ({ n, count: with_.reduce((a, g) => a + (g.tech.by[n] || 0), 0),
+    most: with_.reduce((a, g) => g.tech.mostUsed && g.tech.mostUsed.split(", ").includes(n) ? Math.max(a, g.tech.most) : a, 0) }));
+  const max = Math.max(1, ...rows.map(r => r.count));
+  $("techList").innerHTML = rows.some(r => r.count) ? rows.map(r => `<div class="techrow"><span class="n">${r.n}</span>` +
+      `<span>${r.count ? `<div class="bar" style="width:${100 * r.count / max}%"></div>` : ""}</span>` +
+      `<span class="c">${r.count ? `${r.count.toLocaleString("en-US")}${r.most ? `, most ${fmt(r.most)} s` : ""}` : "none yet"}</span></div>`).join("")
+    : `<div class="empty">No technique has gained time yet in the generations shown.</div>`;
+}
+function drawLog(fresh) {
+  const box = $("log");
+  fresh.forEach(e => {
+    const d = document.createElement("div");
+    let mark = "";
+    if (/repeat:/.test(e.text)) mark = `<span class="mark warn">⚠ repeat</span>`;
+    else if (/new best on this track|new best line/.test(e.text)) mark = `<span class="mark good">★ best</span>`;
+    else if (/lost the game|waiting for the game|couldn't/.test(e.text)) mark = `<span class="mark bad">✕ link</span>`;
+    if (/^==/.test(e.text)) d.className = "gen";
+    d.innerHTML = `<span class="lbl">${new Date(e.t).toLocaleTimeString()}</span> ${mark}${esc(e.text)}`;
+    box.insertBefore(d, box.firstChild);
+  });
+  while (box.childNodes.length > 400) box.removeChild(box.lastChild);
+}
+function drawPunish() {
+  const gens = shown(), card = $("punishCard"), with_ = gens.filter(g => g.punish), walls = gens.filter(g => g.walls && g.walls.said);
+  card.style.display = with_.length || walls.length || state.gens.length === 0 ? "" : "none";
+  if (!walls.length) $("wallHits").innerHTML = `<div class="empty">After the first generation whose game windows run plugin 1.3, which says when a car touches a wall.</div>`;
+  else barChart($("wallHits"), {
+    label: "Wall hits a car, per generation",
+    bars: gens.map((g, i) => g.walls && g.walls.said ? { slot: i, x: g.gen, y: g.walls.meanAll, color: css("--series-2"),
+      tip: `<div class="t">Generation ${g.gen}</div><div class="row">Wall hits a car: <b>${fmt(g.walls.meanAll, 1)}</b></div>` +
+        `<div class="row">Hit a wall: <b>${g.walls.cars} of ${g.walls.of}</b> cars${g.walls.cars ? `, ${fmt(g.walls.mean, 1)} times each` : ""}</div>` +
+        (g.walls.cars ? `<div class="row">Kept for breeding: ${g.walls.kept} of ${g.walls.keptOf}</div>` : "") +
+        `<div class="row">The best run hit ${g.walls.best ? `one <b>${g.walls.best}</b> time${g.walls.best === 1 ? "" : "s"}, ${g.walls.best > g.walls.bestAt.length ? "first " : ""}at ${g.walls.bestAt.map(a => Math.round(a) + " m").join(", ")}` : "none"}</div>` } : null).filter(Boolean),
+    xCount: gens.length, yMax: Math.max(1, ...walls.map(g => g.walls.meanAll)), yFmt: v => v, height: 200,
+    empty: "No generations with wall hits counted yet.",
+  });
+  if (!with_.length) { $("punishCars").innerHTML = `<div class="empty">After the first generation with punishments.</div>`; return; }
+  const top = Math.max(1, ...with_.map(g => g.punish.of));
+  barChart($("punishCars"), {
+    label: "Finishes that lost speed for nothing, per generation",
+    bars: gens.map((g, i) => g.punish ? { slot: i, x: g.gen, y: g.punish.cars, color: css("--series-2"),
+      tip: `<div class="t">Generation ${g.gen}</div><div class="row">Lost speed for nothing: <b>${g.punish.cars} of ${g.punish.of}</b> finishers</div>` +
+        (g.punish.cars ? `<div class="row">Each lost <b>${fmt(g.punish.mean, 2)} s</b> on average</div><div class="row">Kept for breeding: ${g.punish.kept} of ${g.punish.keptOf}</div>` : "") +
+        `<div class="row">The best run lost ${g.punish.best ? `<b>${fmt(g.punish.best, 2)} s</b> in ${g.punish.bestPlaces} place${g.punish.bestPlaces === 1 ? "" : "s"}, the most from ${Math.round(g.punish.bestFrom)} m to ${Math.round(g.punish.bestTo)} m` : "none"}</div>` } : null).filter(Boolean),
+    xCount: gens.length, yMax: top, yFmt: v => Number.isInteger(v) ? v : "", height: 200,
+    empty: "No generations with punishments yet.",
+  });
+}
+function drawTable() {
+  const gens = shown().slice(-300).reverse(), wr = state.info && state.info.wr ? state.info.wr.time : null;
+  $("table").innerHTML = `<thead><tr><th>Gen</th><th class="l">Best</th><th>Best so far</th>${wr != null ? "<th>vs record</th>" : ""}${board() ? "<th>Place</th>" : ""}<th>Finished</th><th>Median finisher</th><th>Big jumps finished</th><th>Band lines</th><th class="l">Techniques that gained</th><th>Lost speed for nothing</th><th>Wall hits a car</th><th class="l">Explorer</th><th class="l">Repeat</th></tr></thead><tbody>` +
+    gens.map(g => `<tr><td>${g.gen}</td><td class="l">${g.newBest ? '<span class="mark good">★</span>' : ""}${esc(g.bestText)}</td><td>${fmt(g.bestSoFar)}</td>` +
+      (wr != null ? `<td>${g.best != null ? (g.best - wr >= 0 ? "+" : "") + fmt(g.best - wr) : "–"}</td>` : "") +
+      (board() ? `<td>${g.best != null ? ordinal(place(g.best)) : "–"}</td>` : "") +
+      `<td>${g.finishes.length} / ${g.cars}</td><td>${fmt(median(g.finishes))}</td><td>${g.bigFinished} / ${g.big}</td><td>${g.bandLines}</td><td class="l">${esc(techText(g.tech))}</td><td>${g.punish ? `${g.punish.cars} / ${g.punish.of}` : "–"}</td><td>${g.walls && g.walls.said ? fmt(g.walls.meanAll, 1) : "–"}</td>` +
+      `<td class="l">${g.explorers.map(e => `car ${e.car}: ${esc(e.text)}, ${fmt(e.strayed, 1)} m ${e.band ? "outside the band" : "off the best path"} at ${Math.round(e.at)} m`).join("<br>") || "–"}</td>` +
+      `<td class="l">${g.repeated == null ? "–" : g.repeated ? "matched" : '<span class="mark warn">⚠ no</span>'}</td></tr>`).join("") + "</tbody>";
+}
+function drawMyth() {
+  const gens = shown().filter(g => g.myth), card = $("mythCard");
+  card.style.display = gens.length || (state.gens.length === 0) ? "" : "none";
+  if (!gens.length) { ["mythTrust", "mythVisions", "mythShadow", "mythFaith", "mythTest", "mythAlong"].forEach(id => $(id).innerHTML = `<div class="empty">After the first generation with the myth.</div>`); return; }
+  const gx = { xFmt: v => Math.round(v), xTip: v => "Generation " + Math.round(v), height: 180 };
+  lineChart($("mythTrust"), Object.assign({}, gx, { label: "Trust in the myth", yMin: 0, yMax: 1, yFmt: v => (+v).toFixed(2),
+    series: [
+      { name: "Average", short: "avg", color: css("--series-1"), pts: gens.map(g => [g.gen, g.myth.trust]) },
+      { name: "Least trusting", short: "least", color: css("--series-2"), pts: gens.map(g => [g.gen, g.myth.trustMin]) },
+      { name: "Most trusting", short: "most", color: css("--series-3"), pts: gens.map(g => [g.gen, g.myth.trustMax]) },
+    ],
+    tipExtra: x => { const g = gens.find(g => g.gen === x); return g ? `<div class="row">Sections believed more: ${g.myth.believed}, less: ${g.myth.doubted}</div>` : ""; } }));
+  lineChart($("mythVisions"), Object.assign({}, gx, { label: "Visions per car", yMin: 0, directLabels: false, yFmt: v => (+v).toFixed(1),
+    series: [{ name: "Visions per car", color: css("--series-1"), pts: gens.map(g => [g.gen, g.myth.visions]) }],
+    tipExtra: x => { const g = gens.find(g => g.gen === x); return g ? `<div class="row">Sparks per car: ${fmt(g.myth.sparks, 1)}</div><div class="row">Time seeing a vision: ${fmt(g.myth.seeing, 1)}%</div>` : ""; } }));
+  lineChart($("mythShadow"), Object.assign({}, gx, { label: "Time in the shadow", yMin: 0, directLabels: false, yFmt: v => (+v).toFixed(0) + "%",
+    series: [{ name: "Time in the shadow", color: css("--series-1"), pts: gens.map(g => [g.gen, g.myth.shadow]) }] }));
+  lineChart($("mythFaith"), Object.assign({}, gx, { label: "Weight on the myth's inputs", yMin: 0, directLabels: false, yFmt: v => (+v).toFixed(3),
+    series: [{ name: "Average weight", color: css("--series-1"), pts: gens.map(g => [g.gen, g.myth.faith]) }] }));
+  const tested = gens.filter(g => g.myth.usual);
+  const t = r => r && r.finished ? r.time : null;
+  lineChart($("mythTest"), Object.assign({}, gx, { label: "The myth test", height: 200, yFmt: v => (+v).toFixed(2), empty: "No test yet: the first is at a generation divisible by 20.",
+    series: [
+      { name: "As usual", short: "usual", color: css("--series-1"), pts: tested.map(g => [g.gen, t(g.myth.usual)]) },
+      { name: "No visions", short: "none", color: css("--series-2"), pts: tested.map(g => [g.gen, t(g.myth.without)]) },
+      { name: "The myth the whole way", short: "whole", color: css("--series-3"), pts: tested.map(g => [g.gen, t(g.myth.always)]) },
+    ],
+    tipExtra: x => { const g = tested.find(g => g.gen === x); return g ? `<div class="row">As usual: ${esc(g.myth.usual.text)}</div><div class="row">No visions: ${esc(g.myth.without.text)}</div><div class="row">Whole way: ${esc(g.myth.always.text)}</div>` : ""; } }));
+  const geo = state.geo;
+  if (geo && geo.mythTrust) barChart($("mythAlong"), {
+    label: "Trust along the route", height: 180, yMax: 1, yFmt: v => (+v).toFixed(2), xFmt: v => v + " m",
+    bars: geo.mythTrust.map((v, i) => ({ slot: i, x: i * geo.mythSection, y: v, color: css("--series-1"),
+      tip: `<div class="t">${i * geo.mythSection} to ${(i + 1) * geo.mythSection} m</div><div class="row">Trust: <b>${fmt(v, 2)}</b></div>` })),
+  });
+  else $("mythAlong").innerHTML = `<div class="empty">After the first generation with the myth.</div>`;
+}
+function drawBoard() {
+  const b = board(), info = state.info || {}, card = $("boardCard");
+  const ids = ["boardPlace", "boardSpread", "boardWay"];
+  if (!b) {
+    $("boardTiles").innerHTML = "";
+    $("boardSub").textContent = "Looking up the map's leaderboard on TMNF-Exchange; the log says if it can't be found. (--no-leaderboard turns it off.)";
+    ids.forEach(id => $(id).innerHTML = `<div class="empty">Once the leaderboard is read.</div>`);
+    return;
+  }
+  const gens = state.gens, last = gens[gens.length - 1];
+  const best = gens.reduce((m, g) => g.bestSoFar != null && (m == null || g.bestSoFar < m) ? g.bestSoFar : m, null);
+  const n = b.times.length, sec = i => b.times[i] / 1000, p = place(best);
+  const slower = best == null ? 0 : b.times.filter(ms => ms > Math.round(best * 1000)).length;
+  $("boardSub").innerHTML = `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.track)} on TMNF-Exchange</a>: ${n.toLocaleString("en-US")} players, each player's best replay once; read ${new Date(b.fetched).toLocaleString()}. The place is where the track's best time would land; a brain's runs aren't uploaded.`;
+  const session = last ? gens.slice(-last.run) : [];
+  const startBest = session.length ? session[0].bestSoFar : null, startPlace = place(startBest);
+  const wr = info.wr ? info.wr.time : null;
+  const sign = v => (v >= 0 ? "+" : "−") + fmt(Math.abs(v));
+  const tiles = p == null ? [{ k: "Place", v: "–", d: "nothing has finished yet" }] : [
+    { k: "Place", v: ordinal(p), d: `of ${(n + (p > n ? 1 : 0)).toLocaleString("en-US")}, with ${fmt(best)} s` },
+    { k: "Faster than", v: fmt(100 * slower / n, 1) + "%", d: `of the players: ${slower.toLocaleString("en-US")} of them are slower than ${fmt(best)} s` },
+    { k: "Next place up", v: p > 1 ? fmt(best - sec(p - 2)) + " s" : "–", d: p > 1 ? `to ${ordinal(p - 1)}: ${fmt(sec(p - 2))} s by ${b.players[p - 2]}` : "first on the board" },
+    { k: "This session", v: startPlace != null ? (startPlace - p > 0 ? `${(startPlace - p).toLocaleString("en-US")} up` : "no change") : "–", d: startPlace != null ? `from ${ordinal(startPlace)} at the start (${fmt(startBest)} s)` : "" },
+    { k: "Behind 1st", v: sign(best - sec(0)) + " s", d: `${fmt(sec(0))} s by ${b.players[0]}` },
+  ];
+  if (yours() != null && p != null) tiles.push({ k: "Your run", v: ordinal(place(yours())), d: `${fmt(yours())} s; the nets' best is ${best < yours() ? fmt(yours() - best) + " s faster, " + (place(yours()) - p).toLocaleString("en-US") + " places higher" : best > yours() ? fmt(best - yours()) + " s slower" : "level with it"}` });
+  if (wr != null && p != null) tiles.push({ k: "Behind the record you imported", v: sign(best - wr) + " s", d: `${fmt(wr)} s by ${info.wr.player}, ${ordinal(place(wr))} on the board` });
+  $("boardTiles").innerHTML = tiles.map(t => `<div class="tile"><div class="k">${t.k}</div><div class="v">${t.v}</div><div class="d">${esc(t.d)}</div></div>`).join("");
+
+  // place over generations
+  const shownGens = shown();
+  lineChart($("boardPlace"), {
+    label: "Leaderboard place over generations", yReverse: true, height: 240, empty: "No finishes yet.",
+    series: [
+      { name: "Best so far", short: "best", color: css("--series-3"), step: true, pts: shownGens.map(g => [g.gen, place(g.bestSoFar)]) },
+      { name: "Generation's best", short: "gen best", color: css("--series-1"), pts: shownGens.map(g => [g.gen, g.best != null ? place(g.best) : null]) },
+    ],
+    refs: yours() != null ? [{ y: place(yours()), label: "your run" }] : [],
+    yFmt: v => ordinal(Math.max(1, Math.round(v))), xFmt: v => Math.round(v), xTip: v => "Generation " + Math.round(v),
+    tipExtra: x => { const g = shownGens.find(g => g.gen === x); return g ? `<div class="row">Best so far: ${fmt(g.bestSoFar)} s</div>` + (g.best != null ? `<div class="row">Generation's best: ${fmt(g.best)} s</div>` : "") : ""; },
+  });
+
+  // where the times fall: tenths of a second from 1st, out to a little past the slower of the track's best and the median player
+  const step = 0.1, lo = Math.floor(sec(0) / step) * step;
+  const hi = Math.max(best != null ? best + 0.5 : 0, yours() != null ? yours() + 0.3 : 0, sec(Math.floor(n / 2)));
+  const nb = Math.max(1, Math.ceil((hi - lo) / step));
+  const counts = new Array(nb).fill(0), first = new Array(nb).fill(null);
+  let beyond = 0;
+  b.times.forEach((ms, i) => { const k = Math.floor((ms / 1000 - lo) / step + 1e-9); if (k >= nb) { beyond++; return; } if (first[k] == null) first[k] = i + 1; counts[k]++; });
+  const mine = best != null ? Math.floor((best - lo) / step + 1e-9) : -1;
+  const yourBar = yours() != null ? Math.floor((yours() - lo) / step + 1e-9) : -1;
+  const bars = counts.map((c, k) => ({ slot: k, x: lo + k * step, y: c, color: k === mine ? css("--series-2") : k === yourBar ? css("--series-4") : css("--series-1"),
+    tip: `<div class="t">${fmt(lo + k * step, 1)} to ${fmt(lo + (k + 1) * step, 1)} s</div><div class="row">Players: <b>${c}</b></div>` +
+      (c ? `<div class="row">Places ${ordinal(first[k])} to ${ordinal(first[k] + c - 1)}</div>` : "") +
+      (k === mine ? `<div class="row">${swatch(css("--series-2"))}The track's best, ${fmt(best)} s, would be ${ordinal(p)}</div>` : "") +
+      (k === yourBar ? `<div class="row">${swatch(css("--series-4"))}Your run, ${fmt(yours())} s, would be ${ordinal(place(yours()))}</div>` : "") }));
+  barChart($("boardSpread"), {
+    label: "Players per tenth of a second", height: 240, yMax: Math.max(1, ...counts), xFmt: v => fmt(v, 1),
+    bars, labels: [mine >= 0 && mine < nb ? { i: mine, text: yourBar === mine ? "best · you" : "best" } : null, yourBar >= 0 && yourBar < nb && yourBar !== mine ? { i: yourBar, text: "you" } : null].filter(Boolean),
+    legendItems: [{ name: "Players", color: css("--series-1"), box: true }, { name: "The track's best", color: css("--series-2"), box: true }].concat(yours() != null ? [{ name: "Your run (labelled you)", color: css("--series-4"), box: true }] : []),
+  });
+  if (beyond) $("boardSpread").insertAdjacentHTML("beforeend", `<p class="sub">${beyond.toLocaleString("en-US")} slower players past ${fmt(hi, 1)} s aren't shown.</p>`);
+
+  // the way up: the next place, then the round places above
+  const marks = [p - 1, 1000, 500, 250, 100, 50, 25, 10, 3, 1].filter((v, i, a) => p != null && v >= 1 && v < p && v <= n && a.indexOf(v) === i).sort((a, c) => c - a);
+  $("boardWay").innerHTML = p == null ? "" : `<thead><tr><th>Place</th><th class="l">Held by</th><th>Their time</th><th>Faster than the track's best by</th></tr></thead><tbody>` +
+    marks.map(m => `<tr><td>${ordinal(m)}${m === p - 1 ? " (next)" : ""}</td><td class="l">${esc(b.players[m - 1])}</td><td>${fmt(sec(m - 1))}</td><td>${fmt(best - sec(m - 1))} s (${fmt(100 * (best - sec(m - 1)) / best, 2)}%)</td></tr>`).join("") +
+    [[best, `<tr><td><b>${ordinal(p)}</b></td><td class="l"><b>the track's best</b></td><td><b>${fmt(best)}</b></td><td>–</td></tr>`],
+     yours() != null ? [yours(), `<tr><td>${ordinal(place(yours()))}</td><td class="l">your run</td><td>${fmt(yours())}</td><td>${yours() < best ? fmt(best - yours()) + " s" : "–"}</td></tr>`] : null]
+      .filter(Boolean).sort((a, c) => a[0] - c[0]).map(r => r[1]).join("") + "</tbody>";
+}
+function drawAll() { drawTiles(); drawTimes(); drawFinished(); drawBoard(); drawLive(); drawMap(); drawAlong(); drawTech(); drawPunish(); drawMyth(); drawTable(); }
+
+// --- polling ---------------------------------------------------------------
+async function poll() {
+  try {
+    const r = await fetch(`/api/state?since=${state.gens.length}&events=${state.lastEvent}`, { cache: "no-store" });
+    const d = await r.json();
+    state.info = d.info;
+    $("trackName").textContent = "· " + d.info.track;
+    document.title = d.info.track + " · TrackmaniaNN training";
+    if (d.from !== state.gens.length) state.gens = state.gens.slice(0, d.from);
+    const newGens = d.gens.length > 0;
+    state.gens.push(...d.gens);
+    const liveChanged = JSON.stringify(d.live) !== JSON.stringify(state.live);
+    state.live = d.live;
+    if (d.events.length) { drawLog(d.events); state.lastEvent = d.events[d.events.length - 1].n; }
+    if (d.geoVersion !== state.geoVersion) {
+      const gr = await fetch("/api/geo", { cache: "no-store" });
+      const gj = await gr.json();
+      state.geo = gj.geo && gj.geo.route ? gj.geo : null; state.geoVersion = gj.version;
+      drawMap(); drawAlong(); drawMyth();
+    }
+    if (d.boardVersion !== state.boardVersion) {
+      const br = await fetch("/api/board", { cache: "no-store" });
+      const bj = await br.json();
+      state.board = bj.board; state.boardVersion = bj.version;
+      drawTiles(); drawTable(); drawBoard();
+    }
+    if (newGens) { drawTiles(); drawTimes(); drawFinished(); drawBoard(); drawTech(); drawPunish(); drawMyth(); drawTable(); }
+    if (liveChanged) drawLive();
+    state.ok = true; state.lastOk = Date.now();
+    $("status").innerHTML = `<b>live</b> · updated ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    $("status").innerHTML = `<span class="mark bad">✕ stopped</span>training isn't answering${state.lastOk ? " since " + new Date(state.lastOk).toLocaleTimeString() : ""}`;
+  }
+  setTimeout(poll, 1000);
+}
+
+// --- controls ---------------------------------------------------------------
+document.querySelectorAll("[data-range]").forEach(b => {
+  b.setAttribute("aria-pressed", +b.dataset.range === state.range);
+  b.addEventListener("click", () => {
+    state.range = +b.dataset.range; localStorage.setItem("tmnn-range", state.range);
+    document.querySelectorAll("[data-range]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    drawTiles(); drawTimes(); drawFinished(); drawBoard(); drawTech(); drawPunish(); drawMyth(); drawTable();
+  });
+});
+$("flip").setAttribute("aria-pressed", state.flip);
+$("flip").addEventListener("click", () => { state.flip = !state.flip; localStorage.setItem("tmnn-flip", state.flip ? "1" : "0"); $("flip").setAttribute("aria-pressed", state.flip); drawMap(); });
+const savedTheme = localStorage.getItem("tmnn-theme");
+if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+$("theme").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark"; localStorage.setItem("tmnn-theme", document.documentElement.dataset.theme);
+  mapLegend(); drawAll();
+});
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawAll, 150); });
+mapLegend();
+drawAll();
+poll();
+</script>
+</body>
+</html>

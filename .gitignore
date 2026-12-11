@@ -1,0 +1,31 @@
+# The build
+bin/
+obj/
+.vs/
+
+# What training writes. Each map gets a folder under tracks/ with its line, its
+# brains, its logs and the record's replay, which is someone else's file.
+tracks/
+
+# What the sim and the search write beside the program
+best.brain
+gains.brain
+axes.txt
+tried.txt
+
+# The prose check's report
+prose-gate-report.md
+
+# Waiting on a decision, never part of the repository
+pending/
+
+# Apex, the second driver in apex/. Its runs (networks, logs, drives) are written by
+# training; its maps are copied from tracks/ by prepare_map.py, and hold the record
+# run's pace; the rest is found or set on the PC it runs on.
+apex/runs/
+apex/maps/
+apex/axes.json
+apex/windows.json
+apex/python.txt
+__pycache__/
+*.pyc
