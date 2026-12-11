@@ -1,5 +1,7 @@
 # Trackmania NN
 
+> Part of my [portfolio](https://github.com/Spendry/portfolio).
+
 A small neural network that learns to drive in TrackMania Nations Forever by evolution: each generation, the best brains are kept and the rest are replaced by mutated copies of them. The network has backpropagation too, but the drivers don't learn by it. Evolution uses it to size its mutations, and a second network can use it to learn what makes a car gain speed (see "Backpropagation").
 
 The network in `NN.cs` started as a hand-typed copy of the one in John Sorrentino's [Neural-Network-Evolution-Sim-Tutorial](https://github.com/john-sorrentino/Neural-Network-Evolution-Sim-Tutorial). That repository has no license, so the network was then written again in this project's own code. The ideas are the tutorial's, and none of its code is here. The way the game is run (TMInterface inside TrackMania ModLoader, several low-graphics windows, each on its own port) follows the [Linesight](https://github.com/Linesight-RL/linesight) project's setup; the plugin here was written from TMInterface's own documentation.
